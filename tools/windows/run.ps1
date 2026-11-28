@@ -147,6 +147,19 @@ foreach ($o in $Overrides) {
     else { throw "not VAR=value: $o" }
 }
 
+# HD faces: with PES_ESRGAN naming realesrgan-ncnn-vulkan.exe (Real-ESRGAN), the
+# texture dump and the faces-hd pack are on, and faces_hd_watch.ps1 enlarges
+# the faces the dump catches while the game runs (tools\upscale_faces.py).
+if ($env:PES_ESRGAN -and (Test-Path $env:PES_ESRGAN)) {
+    if (-not $env:PS3_MODS_DUMP) { $env:PS3_MODS_DUMP = Join-Path $root 'texture-dump' }
+    $packs = @($env:PS3_MODS -split ',' | Where-Object { $_ })
+    if ($packs -notcontains 'faces-hd') { $env:PS3_MODS = (@($packs) + 'faces-hd') -join ',' }
+    New-Item -ItemType Directory -Force (Join-Path $env:PS3_MODS_DIR 'faces-hd') | Out-Null
+    Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass',
+        '-File', (Join-Path $PSScriptRoot 'faces_hd_watch.ps1')) | Out-Null
+    Say "HD faces: dump $($env:PS3_MODS_DUMP), pack $(Join-Path $env:PS3_MODS_DIR 'faces-hd')"
+}
+
 # ---- run -----------------------------------------------------------------
 $log = if ($env:PES_LOG) { $env:PES_LOG } else { Join-Path $root 'cache\boot-last.log' }
 Say "PES 2013: $exe"

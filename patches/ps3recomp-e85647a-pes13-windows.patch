@@ -7341,7 +7341,7 @@ index c4e4d849..32228952 100644
      rsx_dispatch_sink sink;
  
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index f8a97a62..7287ac26 100644
+index f8a97a62..27527eea 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
 @@ -23,6 +23,12 @@
@@ -7405,7 +7405,7 @@ index f8a97a62..7287ac26 100644
          z->conv = tex;
          z->conv_w = t->width; z->conv_h = t->height; z->conv_fmt = base_fmt;
          z->conv_serial = z->depth_serial;
-@@ -1506,6 +1528,437 @@ static int eng_staging_reserve(u32 bytes)
+@@ -1506,6 +1528,518 @@ static int eng_staging_reserve(u32 bytes)
      return 1;
  }
  
@@ -7454,6 +7454,9 @@ index f8a97a62..7287ac26 100644
 +    u32* idx; u32 idx_size;              /* open addressing, entry index + 1 */
 +    char* pool; u32 pool_used, pool_cap; /* file paths */
 +    char pack[16][160]; u32 npacks;
++    char root[16][600];                  /* each pack's folder (hot reload) */
++    long long stamp[16];                 /* its files' newest change, at the last scan */
++    clock_t last_check;
 +    char dump_dir[512];
 +    u64* dumped; u32 dumped_n, dumped_size;
 +    u32 applied;
@@ -7621,6 +7624,50 @@ index f8a97a62..7287ac26 100644
 +    ENG_MKDIR(b);
 +}
 +
++/* The newest modification time of a pack folder and the folders below it (a
++ * file added or replaced changes the folder it is in), for the hot reload. */
++static long long eng_mod_stamp(const char* dir, int depth)
++{
++#if defined(_WIN32)
++    struct _stat64 st;
++    if (_stat64(dir, &st) != 0) return 0;
++    long long t = (long long)st.st_mtime;
++    if (depth >= 6) return t;
++    char pat[1024];
++    snprintf(pat, sizeof pat, "%s/*", dir);
++    struct __finddata64_t fd;
++    const intptr_t h = _findfirst64(pat, &fd);
++    if (h == -1) return t;
++    do {
++        if (fd.name[0] == '.' || !(fd.attrib & _A_SUBDIR)) continue;
++        char sub[1024];
++        snprintf(sub, sizeof sub, "%s/%s", dir, fd.name);
++        const long long u = eng_mod_stamp(sub, depth + 1);
++        if (u > t) t = u;
++    } while (_findnext64(h, &fd) == 0);
++    _findclose(h);
++    return t;
++#else
++    struct stat st;
++    if (stat(dir, &st) != 0) return 0;
++    long long t = (long long)st.st_mtime;
++    if (depth >= 6) return t;
++    DIR* d = opendir(dir);
++    if (!d) return t;
++    struct dirent* de;
++    while ((de = readdir(d)) != NULL) {
++        if (de->d_name[0] == '.') continue;
++        char sub[1024];
++        snprintf(sub, sizeof sub, "%s/%s", dir, de->d_name);
++        if (!eng_is_dir(sub)) continue;
++        const long long u = eng_mod_stamp(sub, depth + 1);
++        if (u > t) t = u;
++    }
++    closedir(d);
++    return t;
++#endif
++}
++
 +/* Read the knobs and index the packs, once (on the first upload). */
 +static void eng_mods_init(void)
 +{
@@ -7657,6 +7704,8 @@ index f8a97a62..7287ac26 100644
 +            } else {
 +                const u32 id = s_mods.npacks++;
 +                snprintf(s_mods.pack[id], sizeof s_mods.pack[id], "%s", name);
++                snprintf(s_mods.root[id], sizeof s_mods.root[id], "%s", path);
++                s_mods.stamp[id] = eng_mod_stamp(path, 0);
 +                u32 files = 0, shadowed = 0;
 +                eng_mod_scan(path, id, 0, &files, &shadowed);
 +                fprintf(stderr, "[mods] pack %u \"%s\": %u texture(s)%s", id + 1, name, files,
@@ -7666,12 +7715,44 @@ index f8a97a62..7287ac26 100644
 +        }
 +        q = e;
 +    }
-+    s_mods.on = s_mods.n > 0;
++    /* On with any pack folder, even an empty one: files added while the game
++     * runs are picked up (eng_mods_reload). */
++    s_mods.on = s_mods.npacks > 0;
++    s_mods.last_check = clock();
++}
++
++/* Hot reload: every two seconds or so, a pack whose files changed since the
++ * last scan has every pack indexed again, so a pack filled while the game runs
++ * (tools/upscale_faces.py after a match) applies from the next texture the
++ * game loads. Textures already up keep what they were made with until the
++ * game loads them again. */
++static void eng_mods_reload(void)
++{
++    const clock_t now = clock();
++    if ((double)(now - s_mods.last_check) < 2.0 * CLOCKS_PER_SEC) return;
++    s_mods.last_check = now;
++    int changed = 0;
++    for (u32 i = 0; i < s_mods.npacks; i++) {
++        const long long t = eng_mod_stamp(s_mods.root[i], 0);
++        if (t != s_mods.stamp[i]) { s_mods.stamp[i] = t; changed = 1; }
++    }
++    if (!changed) return;
++    s_mods.n = 0;
++    s_mods.pool_used = 0;
++    if (s_mods.idx) memset(s_mods.idx, 0, s_mods.idx_size * sizeof *s_mods.idx);
++    u32 total = 0;
++    for (u32 i = 0; i < s_mods.npacks; i++) {
++        u32 files = 0, shadowed = 0;
++        eng_mod_scan(s_mods.root[i], i, 0, &files, &shadowed);
++        total += files;
++    }
++    fprintf(stderr, "[mods] packs changed on disk: %u texture(s) indexed again\n", total);
 +}
 +
 +static int eng_mods_wanted(void)
 +{
 +    if (__builtin_expect(!s_mods.init, 0)) eng_mods_init();
++    if (s_mods.on) eng_mods_reload();
 +    return s_mods.on || s_mods.dump_dir[0];
 +}
 +
@@ -7843,7 +7924,7 @@ index f8a97a62..7287ac26 100644
  /* Decode a guest texture out of guest memory and hand every face and level to
   * the backend. Returns the backend handle, or 0. `into`, when nonzero, is an
   * existing 2D texture of exactly this key to rewrite instead of creating one
-@@ -1573,6 +2026,42 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+@@ -1573,6 +2107,42 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
      const u8* src = eng_guest_linear(location, offset, span);
      if (!src) return 0;
  
@@ -7886,7 +7967,7 @@ index f8a97a62..7287ac26 100644
      const u32 handle = into ? into
          : g.be->texture_create(g.be->user, eng_texfmt(lv[0].tl.fmt), w, h, nlv, faces, remap, fmt);
      if (!handle) return 0;
-@@ -1588,6 +2077,8 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+@@ -1588,6 +2158,8 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
              rsx_texture_decode(g.tex_staging, tl->dst_row_bytes,
                                 face + lv[m].offset, lv[m].w, lv[m].h, tl,
                                 rsx_texture_argb_is_rgba());
@@ -7895,7 +7976,7 @@ index f8a97a62..7287ac26 100644
              g.be->texture_upload(g.be->user, handle, f, m, lv[m].w, lv[m].h,
                                   g.tex_staging, tl->dst_row_bytes, tl->rows);
          }
-@@ -1670,7 +2161,7 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+@@ -1670,7 +2242,7 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
                                    e->levels == levels) ? e->handle : 0u;
                  const u32 fresh = eng_texture_upload(location, offset, fmt, w, h,
                                                       levels, pitch, cube, remap, depth, into);
@@ -7904,7 +7985,7 @@ index f8a97a62..7287ac26 100644
                      g.be->texture_release(g.be->user, e->handle);
                      e->handle = fresh;
                      e->levels = levels;
-@@ -1865,12 +2356,43 @@ static void eng_zdepth_wrote(u32 slot, const rsx_dsp_surface* sf)
+@@ -1865,12 +2437,43 @@ static void eng_zdepth_wrote(u32 slot, const rsx_dsp_surface* sf)
      z->used_h = sf->clip_h ? sf->clip_h : g.height;
  }
  
@@ -7948,7 +8029,7 @@ index f8a97a62..7287ac26 100644
      }
  }
  
-@@ -4183,6 +4705,11 @@ void rsx_draw_engine_method(u32 method, u32 arg)
+@@ -4183,6 +4786,11 @@ void rsx_draw_engine_method(u32 method, u32 arg)
       * (0xE9xx, 0xEBxx) encode the subchannel bits as part of the address;
       * preserve them with the wider mask. */
      u32 m = (method >= 0xE000u) ? (method & 0xFFFCu) : (method & 0x1FFCu);

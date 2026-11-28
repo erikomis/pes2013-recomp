@@ -78,6 +78,7 @@ depois, como `VAR=valor`, igual ao `tools/run.sh`:
 | `PS3_SHARPEN=0..1`, `PS3_VIBRANCE=-1..1`, `PS3_CONTRAST=0.5..1.5` | Nitidez AMD CAS, vibrância, contraste (um passe só) |
 | `PS3_MODS=<pacote>,<pacote>` | Pacotes de texturas em uso: pastas de `<chave>.png` em `mods\` (`PS3_MODS_DIR`); o primeiro vence quando dois trocam a mesma textura |
 | `PS3_MODS_DUMP=<pasta>` | Grava cada textura de cor que o jogo carrega, uma vez, como `<chave>.png` (o nome que um pacote usa) e uma linha em `textures.txt` |
+| `PES_ESRGAN=<realesrgan-ncnn-vulkan.exe>` | Rostos em HD: o dump, o pacote `faces-hd` e o vigia que o preenche (veja abaixo) |
 | `PS3_VSYNC=1` | Espera o monitor (FIFO); o padrão é MAILBOX, que nunca bloqueia e não rasga a imagem |
 | `VK_DRAW_BATCH=0` | Um envio e uma espera por desenho, como antes (padrão `1`; sem ele, cerca de metade da taxa de quadros) |
 | `VK_DRAW_BATCH_ASYNC=1`, `PES_SPLIT_PRESENT=1` | Lotes e apresentações que não esperam a GPU. Desligados por padrão: com eles, os uniformes quebravam em cerca de metade das partidas em 4K interno |
@@ -156,6 +157,30 @@ depois de terminar um save em andamento.
   SPUs) em vez de causá-la; isso continua em aberto.
 - SMAA e CAS (`PS3_AA=smaa PS3_SHARPEN=0.3`), desenhados com os próprios
   pipelines do motor: 57-60 fps em 1x e em 4K interno, bordas suavizadas.
+
+## Rostos em HD
+
+O rosto de um jogador é uma textura DXT1 de 256x512 (rosto, orelhas, dentes),
+e é isso que deixa os rostos borrados nos close-ups com a resolução interna
+alta. Com `PES_ESRGAN` apontando para `realesrgan-ncnn-vulkan.exe` (Real-ESRGAN,
+de https://github.com/xinntao/Real-ESRGAN/releases, roda na GPU), o `run.ps1`
+liga o dump de texturas e um pacote `faces-hd`, e o
+`tools\windows\faces_hd_watch.ps1` roda o `tools\upscale_faces.py` a cada
+minuto enquanto o jogo roda e uma vez depois que ele fecha. Cada rosto que o
+dump pegou é ampliado 4x (1024x2048) e misturado com 25% de uma ampliação
+simples, o que mantém parte da textura de pele que a rede alisa. O jogo relê um
+pacote quando os arquivos mudam, então o rosto fica em HD na próxima vez que o
+jogo o carregar: a próxima partida, ou os mesmos times de novo por "Voltar à
+seleção de times".
+
+- Conferido: 116 rostos em quatro partidas, cerca de 2 MB cada; 24 trocados
+  numa entrada em campo, mapeados certo no túnel e nos close-ups.
+- A cobertura cresce jogando: o rosto de um jogador é ampliado depois da
+  primeira partida dele.
+- No minuto depois que um time novo carrega, o Real-ESRGAN divide a GPU com o
+  jogo e a entrada em campo pode cair abaixo de 30 fps; durante a partida nada
+  novo carrega e nada roda.
+- Precisa de Python 3 com Pillow.
 
 ## Upscalers temporais (DLSS, FSR 3/4) e geração de quadros
 
