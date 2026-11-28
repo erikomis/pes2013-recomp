@@ -1,13 +1,14 @@
-# PES 2013 — static recompilation for PC (macOS)
+# PES 2013 — static recompilation for PC (macOS and Windows)
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 🌐 **English** · [Português (BR)](README.pt-BR.md)
 
 A native port of **Pro Evolution Soccer 2013** (PS3, US disc `BLUS31029`,
-updated to 01.04) to **macOS/arm64**, built with static recompilation: the
-game's PowerPC and SPU code is translated to C/C++ and compiled into a native
-executable, with graphics on Metal. It is not an emulator.
+updated to 01.04) to **macOS/arm64** and **Windows x64**, built with static
+recompilation: the game's PowerPC and SPU code is translated to C/C++ and
+compiled into a native executable, with graphics on Metal on the Mac and on
+Vulkan on Windows. It is not an emulator.
 
 **It boots, shows its menus in Portuguese and plays full matches**, at a steady
 60 fps in gameplay (headless measurement on Apple silicon, the game's 1280×720),
@@ -29,9 +30,10 @@ toolkit fixes made for the inFAMOUS, Resistance and Deadpool ports. See
 [CREDITS.md](CREDITS.md).
 
 > [!WARNING]
-> **Alpha.** Runs only on Apple-silicon macOS. Master League, Become a Legend,
-> online modes and long sessions have not been tested yet. What is missing is
-> in [ROADMAP.md](ROADMAP.md).
+> **Alpha.** Runs on Apple-silicon macOS and, experimentally, on Windows x64
+> ([Windows guide](docs/WINDOWS.md)). Master League and Become a Legend have been
+> tested headless on the Mac; a whole season, online modes and long sessions have
+> not. What is missing is in [ROADMAP.md](ROADMAP.md).
 
 > **This repository contains no game data, no firmware, no Sony keys and
 > nothing translated from them.** Everyone generates all of that locally from
@@ -65,16 +67,17 @@ updated when the project status, supported game version or target platforms chan
 | HD pitch (4096x2048) | 🧪 the two pitches seen in matches, as a texture pack (`gramado-hd`) |
 | Real 2026 faces | ✅ 97 players of 17 clubs as a texture pack, all in Edit, 93 in matches |
 | Closing the window ends the game | ✅ since 2026-11-06 (it used to keep running with no window) |
-| Master League, Become a Legend, saving a career | ❓ not tested |
+| Master League, Become a Legend, saving a career | ✅ create, save, load and play matches to the end (macOS, headless, 2026-11-15); 🧪 a whole season not yet |
 | Online, trophies | ❓ offline only, not tested |
-| Windows x64 (Vulkan) | 🧪 PES 2013 reaches the main menu (2026-11-27). [Windows build and run guide](docs/WINDOWS.md) |
+| Windows x64 (Vulkan) | 🧪 menus, training and matches at 60 fps, internal resolution up to 4K, SMAA and CAS sharpening (2026-11-27). No texture packs yet (HD pitch, 2026 faces and kits) and no launcher. [Windows build and run guide](docs/WINDOWS.md) |
 | Linux | ⏳ not planned yet |
 
 Details and next steps in [ROADMAP.md](ROADMAP.md).
 
 ## What you need
 
-- An Apple-silicon Mac (developed on 24 GB; the build needs about 25 GB free).
+- An Apple-silicon Mac (developed on 24 GB; the build needs about 25 GB free),
+  or a Windows 10/11 x64 PC with a Vulkan GPU ([Windows guide](docs/WINDOWS.md)).
 - Your own copy of PES 2013: the US disc image (`BLUS31029`), the 01.04 update
   PKG and, if you want it, Data Pack 6 and an Option File in PS3 save format.
 - Xcode Command Line Tools, CMake, Ninja, SDL2 (Homebrew), Python 3.12.
@@ -87,6 +90,10 @@ ln -s <folder with the .iso> game_iso  # your disc image, mounted read-only
 # put EBOOT.BIN, PARAM.SFO, ICON0.PNG and PS3LOGO.DAT from the 01.04 PKG in game/
 tools/rebuild.sh                       # decrypt, analyse, lift PPU/SPU/jobs, build
 ```
+
+On Windows it is the scripts in `tools\windows\` (`install_deps.ps1`,
+`setup_toolkit.ps1`, `rebuild.ps1`, `run.ps1`); step by step in
+[docs/WINDOWS.md](docs/WINDOWS.md).
 
 - The decryption keys live outside the repository, in
   `~/Library/Application Support/pes13-recomp/keys/`. `tools/env.sh` says what

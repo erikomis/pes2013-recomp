@@ -19,7 +19,8 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 - **Next:** that replay-start spike; window modes, internal resolution, image
   filters and texture packs (being ported); the launcher's first real launch;
   a career mode test.
-- **Experimental on Windows.** PES 2013 reaches the main menu. [Windows guide](docs/WINDOWS.md)
+- **Windows x64 (experimental, Vulkan):** menus, training and matches at 60 fps,
+  internal resolution up to 4K, SMAA and CAS (2026-11-27). [Windows guide](docs/WINDOWS.md)
 - **Not yet:** Linux, online.
 
 ---
@@ -185,8 +186,11 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
 - [x] Windows x64 build: clang-cl, Vulkan backend, toolkit on sp00nznet/ps3recomp `e85647a3` with this port's changes (`patches/ps3recomp-e85647a-pes13-windows.patch`), scripts in `tools/windows/`. The toolkit's test title boots through the port's runner (2026-11-27).
 - [x] Windows: boot the recompiled PES 2013 to the main menu (2026-11-27).
-- [ ] Windows: verify frame rate, audio and controllers in a match.
-- [ ] Windows: the Metal-only features on Vulkan (texture packs, picture filters, SMAA/FXAA, internal resolution, upscaling), and the launcher.
+- [x] Windows: matches at 60 fps, at 1x and at 1440p/4K internal, with SMAA and CAS; audio with no gaps in training (2026-11-27).
+- [x] Windows: internal resolution (`PS3_RES_SCALE`), 16x anisotropic, SMAA, CAS sharpening, vibrance and contrast on Vulkan (2026-11-27).
+- [ ] Windows: a whole match, a long session and the controllers checked.
+- [ ] Windows: broken kits with `VK_DRAW_BATCH_ASYNC`/`PES_SPLIT_PRESENT` (off by default; cause open).
+- [ ] Windows: what is still Metal-only (texture packs, FXAA, colour LUT, grain, MetalFX, on-screen keyboard, audio device choice) and the launcher.
 - [ ] Linux.
 
 ---

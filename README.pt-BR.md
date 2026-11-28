@@ -1,13 +1,14 @@
-# PES 2013 — recompilação estática para PC (macOS)
+# PES 2013 — recompilação estática para PC (macOS e Windows)
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 🌐 [English](README.md) · **Português (BR)**
 
 Um porte nativo de **Pro Evolution Soccer 2013** (PS3, disco americano
-`BLUS31029`, atualizado para 01.04) para **macOS/arm64**, feito com recompilação
-estática: o código PowerPC e SPU do jogo é traduzido para C/C++ e compilado num
-executável nativo, com gráficos em Metal. Não é um emulador.
+`BLUS31029`, atualizado para 01.04) para **macOS/arm64** e **Windows x64**, feito
+com recompilação estática: o código PowerPC e SPU do jogo é traduzido para C/C++ e
+compilado num executável nativo, com gráficos em Metal no Mac e em Vulkan no
+Windows. Não é um emulador.
 
 **Ele abre, mostra os menus em português e joga partidas completas**, a 60 fps
 estáveis no jogo (medido sem janela num Mac Apple Silicon, nos 1280×720 do jogo),
@@ -29,9 +30,10 @@ correções do toolkit feitas para os portes de inFAMOUS, Resistance e Deadpool.
 [CREDITS.pt-BR.md](CREDITS.pt-BR.md).
 
 > [!WARNING]
-> **Alfa.** Roda só no macOS em Apple Silicon. Master League, Rumo ao Estrelato,
-> modos online e sessões longas ainda não foram testados. O que falta está em
-> [ROADMAP.pt-BR.md](ROADMAP.pt-BR.md).
+> **Alfa.** Roda no macOS em Apple Silicon e, experimental, no Windows x64
+> ([guia do Windows](docs/WINDOWS.pt-BR.md)). Master League e Rumo ao Estrelato já
+> foram testados sem janela no Mac; uma temporada inteira, os modos online e sessões
+> longas ainda não. O que falta está em [ROADMAP.pt-BR.md](ROADMAP.pt-BR.md).
 
 > **Este repositório não contém dados do jogo, firmware, chaves da Sony nem nada
 > traduzido deles.** Cada um gera tudo isso localmente a partir da própria cópia
@@ -65,9 +67,9 @@ atualizado quando mudar o estado do projeto, a versão do jogo suportada ou as p
 | Gramado HD (4096x2048) | 🧪 os dois gramados vistos nas partidas, num pacote de texturas (`gramado-hd`) |
 | Rostos reais de 2026 | ✅ 97 jogadores de 17 clubes num pacote de texturas, todos no Editar, 93 na partida |
 | Fechar a janela encerra o jogo | ✅ desde 2026-11-06 (antes continuava rodando sem janela) |
-| Master League, Rumo ao Estrelato, salvar uma carreira | ❓ não testado |
+| Master League, Rumo ao Estrelato, salvar uma carreira | ✅ criar, salvar, carregar e jogar partidas até o fim (macOS, sem janela, 15/11/2026); 🧪 uma temporada inteira ainda não |
 | Online, troféus | ❓ só offline, não testado |
-| Windows x64 (Vulkan) | 🧪 PES 2013 abre o menu principal (27/11/2026). [Guia para compilar e rodar no Windows](docs/WINDOWS.pt-BR.md) |
+| Windows x64 (Vulkan) | 🧪 menus, treino e partidas a 60 fps, resolução interna até 4K, SMAA e nitidez CAS (27/11/2026). Ainda sem pacotes de texturas (gramado HD, rostos e uniformes 2026) e sem o launcher. [Guia para compilar e rodar no Windows](docs/WINDOWS.pt-BR.md) |
 | Linux | ⏳ ainda sem plano |
 
 Detalhes e próximos passos em [ROADMAP.pt-BR.md](ROADMAP.pt-BR.md). A lista de
@@ -75,7 +77,8 @@ trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
 ## O que você precisa
 
-- Um Mac Apple Silicon (desenvolvido em 24 GB; a compilação precisa de uns 25 GB livres).
+- Um Mac Apple Silicon (desenvolvido em 24 GB; a compilação precisa de uns 25 GB livres),
+  ou um PC com Windows 10/11 x64 e GPU com Vulkan ([guia do Windows](docs/WINDOWS.pt-BR.md)).
 - Sua própria cópia do PES 2013: a imagem do disco americano (`BLUS31029`), o PKG
   da atualização 01.04 e, se quiser, o Data Pack 6 e um Option File em formato de
   save de PS3.
@@ -89,6 +92,10 @@ ln -s <pasta com a .iso> game_iso      # sua imagem do disco, montada só para l
 # coloque EBOOT.BIN, PARAM.SFO, ICON0.PNG e PS3LOGO.DAT do PKG 01.04 em game/
 tools/rebuild.sh                       # decifra, analisa, converte PPU/SPU/jobs e compila
 ```
+
+No Windows são os scripts de `tools\windows\` (`install_deps.ps1`,
+`setup_toolkit.ps1`, `rebuild.ps1`, `run.ps1`); passo a passo em
+[docs/WINDOWS.pt-BR.md](docs/WINDOWS.pt-BR.md).
 
 - As chaves de decifração ficam fora do repositório, em
   `~/Library/Application Support/pes13-recomp/keys/`. O `tools/env.sh` diz o que vai lá.
