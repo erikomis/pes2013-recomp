@@ -76,6 +76,8 @@ it as `VAR=value`, like `tools/run.sh`:
 | `PS3_ANISO=16` | Anisotropic filtering where the game uses mipmaps (default `16`; `0` = the game's own) |
 | `PS3_AA=smaa` | SMAA 1x on the frame, at the internal resolution |
 | `PS3_SHARPEN=0..1`, `PS3_VIBRANCE=-1..1`, `PS3_CONTRAST=0.5..1.5` | AMD CAS sharpening, vibrance, contrast (one pass) |
+| `PS3_MODS=<pack>,<pack>` | Texture packs in use: folders of `<key>.png` in `mods\` (`PS3_MODS_DIR`), the first wins when two replace the same texture |
+| `PS3_MODS_DUMP=<dir>` | Writes every colour texture the game loads, once, as `<key>.png` (the name a pack uses) and a line in `textures.txt` |
 | `PS3_VSYNC=1` | Wait for the display (FIFO); default is MAILBOX, which never blocks and does not tear |
 | `VK_DRAW_BATCH=0` | One submit and wait per draw, as before (default `1`; without it, about half the frame rate) |
 | `VK_DRAW_BATCH_ASYNC=1`, `PES_SPLIT_PRESENT=1` | Batches and presents that do not wait for the GPU. Off by default: with them on, players' kits broke in about half the matches at 4K internal |
@@ -102,9 +104,7 @@ Closing the window ends the game, after a save in progress finishes.
   park instead of spinning, the DualSense match effects, the save-busy count the
   quit path waits on, and the rest of the macOS patch where it is not Metal.
 - **Metal-only features are not there yet:** MetalFX, FXAA, the colour LUT
-  and grain, texture packs
-  (`PS3_MODS`: the HD pitch, the 2026 faces and kits), the native on-screen
-  keyboard prompt and the audio device choice. The Vulkan backend would need
+  and grain, the native on-screen keyboard prompt and the audio device choice. The Vulkan backend would need
   each of them.
 - **The launcher** (`launcher/`) is macOS-only for now.
 

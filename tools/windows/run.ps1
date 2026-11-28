@@ -132,6 +132,10 @@ Set-Default 'VK_DRAW_BATCH' '1'
 # Anisotropic filtering where the game minifies through mipmaps (the pitch at a
 # distance), as the macOS build's default. PS3_ANISO=0 restores the game's own.
 Set-Default 'PS3_ANISO' '16'
+# Texture packs: folders of <key>.png in mods\ (gitignored), the ones named in
+# PS3_MODS=<pack>,<pack> in use. PS3_MODS_DUMP=<dir> writes every texture the
+# game loads there under the name a pack uses.
+Set-Default 'PS3_MODS_DIR' (Join-Path $root 'mods')
 # HLSL -> SPIR-V translations kept on disk: a shader seen once is not
 # translated again on the RSX thread in a later session.
 Set-Default 'PS3RECOMP_SPIRV_CACHE' (Join-Path $root 'cache\spirv')

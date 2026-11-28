@@ -76,6 +76,8 @@ depois, como `VAR=valor`, igual ao `tools/run.sh`:
 | `PS3_ANISO=16` | Filtro anisotrópico onde o jogo usa mipmaps (padrão `16`; `0` = o do jogo) |
 | `PS3_AA=smaa` | SMAA 1x no quadro, na resolução interna |
 | `PS3_SHARPEN=0..1`, `PS3_VIBRANCE=-1..1`, `PS3_CONTRAST=0.5..1.5` | Nitidez AMD CAS, vibrância, contraste (um passe só) |
+| `PS3_MODS=<pacote>,<pacote>` | Pacotes de texturas em uso: pastas de `<chave>.png` em `mods\` (`PS3_MODS_DIR`); o primeiro vence quando dois trocam a mesma textura |
+| `PS3_MODS_DUMP=<pasta>` | Grava cada textura de cor que o jogo carrega, uma vez, como `<chave>.png` (o nome que um pacote usa) e uma linha em `textures.txt` |
 | `PS3_VSYNC=1` | Espera o monitor (FIFO); o padrão é MAILBOX, que nunca bloqueia e não rasga a imagem |
 | `VK_DRAW_BATCH=0` | Um envio e uma espera por desenho, como antes (padrão `1`; sem ele, cerca de metade da taxa de quadros) |
 | `VK_DRAW_BATCH_ASYNC=1`, `PES_SPLIT_PRESENT=1` | Lotes e apresentações que não esperam a GPU. Desligados por padrão: com eles, os uniformes quebravam em cerca de metade das partidas em 4K interno |
@@ -104,9 +106,7 @@ depois de terminar um save em andamento.
   de partida no DualSense, a contagem de saves em andamento que a saída espera, e
   o resto do patch do macOS onde não é Metal.
 - **O que é só do Metal ainda não existe aqui:** MetalFX, FXAA, a LUT de cor e
-  o grão, pacotes de
-  texturas (`PS3_MODS`: o gramado HD, as faces e uniformes de 2026), o teclado
-  virtual nativo e a escolha do dispositivo de áudio. O backend Vulkan precisaria
+  o grão, o teclado virtual nativo e a escolha do dispositivo de áudio. O backend Vulkan precisaria
   de cada um deles.
 - **O launcher** (`launcher/`) por enquanto é só macOS.
 
