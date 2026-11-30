@@ -59,6 +59,11 @@ exe=$app/${program#*/}
 [ -f "$app/Contents/Resources/port/tools/rebuild.sh" ] && [ -f "$app/Contents/Resources/port/BUILD_INFO.json" ] ||
     fail "$app carries no port sources (Contents/Resources/port): build it with src-tauri/tauri.bundle.conf.json"
 /usr/bin/python3 -I "$here/check_bundle.py" "$app" || fail "$app carries something from the game"
+# macOS 27 refuses as "damaged" an app whose executable alone carries the linker's
+# signature ("code has no resources but signature indicates they must be present"):
+# the whole bundle must be signed, ad hoc at least (codesign --force --deep -s -).
+/usr/bin/codesign --verify --deep --strict "$app" ||
+    fail "$app: not signed as a whole bundle; run codesign --force --deep -s - on it (after any strip)"
 
 mkdir -p "$out"
 zip=$out/pes2013-recomp-$version-macos-arm64.zip
