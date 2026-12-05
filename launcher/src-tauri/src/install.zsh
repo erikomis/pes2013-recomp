@@ -59,6 +59,14 @@ fi
 if want toolkit; then
     say toolkit
     /bin/sh "$PORT/tools/setup_toolkit.sh" "$TK"
+    # a different toolkit (0.1.6 -> 0.1.7 moved to another base and patch) lifts
+    # differently: what earlier runs made from game/EBOOT.elf is redone
+    tkid=$(cat "$PORT/tools/setup_toolkit.sh" "$PORT"/patches/ps3recomp-*-pes13.patch | shasum -a 256 | cut -c1-64)
+    if [ "$(cat "$PORT/cache/install.toolkit-id" 2>/dev/null)" != "$tkid" ]; then
+        [ -f "$PORT/cache/install.lift" ] && echo "  new toolkit: the analysis, the lift and the SPU images are redone"
+        rm -f "$PORT/cache/install.analyse" "$PORT/cache/install.lift" "$PORT/cache/install.spu"
+        mkdir -p "$PORT/cache"; echo "$tkid" > "$PORT/cache/install.toolkit-id"
+    fi
 fi
 
 if want venv; then
