@@ -57,7 +57,8 @@ mkdir -p "$PS3_HDD1_ROOT/cache"
 export PS3_GAMEDATA_ROOT=${PS3_GAMEDATA_ROOT:-$PES_ROOT/rpcs3}
 mkdir -p "$PS3_GAMEDATA_ROOT/dev_hdd0/home/00000001/savedata"
 export PS3_EDAT_CACHE=${PS3_EDAT_CACHE:-$PES_ROOT/cache/edat}
-export RSX_MSL_CACHE=${RSX_MSL_CACHE:-$PES_ROOT/cache/msl}
+export PS3RECOMP_MSL_CACHE=${PS3RECOMP_MSL_CACHE:-$PES_ROOT/cache/msl}
+mkdir -p "$PS3RECOMP_MSL_CACHE"
 [ -d "$HOME/Library/Application Support/rpcs3/dev_flash" ] && \
     export PS3_DEV_FLASH="${PS3_DEV_FLASH:-$HOME/Library/Application Support/rpcs3/dev_flash}"
 export PS3_TITLE=${PS3_TITLE:-"PES 2013"}

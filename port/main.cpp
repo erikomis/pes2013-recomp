@@ -232,6 +232,22 @@ static void pace_note(unsigned long long t0, unsigned long long t1)
     static unsigned long long last, window_start;
     if (secs < 0) { const char* e = getenv("RSX_PACE_LOG"); secs = e ? atol(e) : 0; }
     if (!secs) return;
+    /* The title's display mode: +0x18 of the frame timer at [0x01B506A0], odd for the
+     * scenes it paces at 30. One line per change, with the time and frames spent in it. */
+    {
+        static unsigned mode = ~0u, frames;
+        static unsigned long long since;
+        const unsigned char* g = vm_base + 0x01B506A0u;
+        const unsigned obj = (unsigned)g[0] << 24 | (unsigned)g[1] << 16 | (unsigned)g[2] << 8 | g[3];
+        const unsigned now = obj ? vm_base[obj + 0x1Bu] : 0;
+        frames++;
+        if (now != mode) {
+            if (mode != ~0u)
+                fprintf(stderr, "[pace] display mode %u -> %u after %.2f s, %u frames (%.1f fps)\n", mode, now,
+                        (t1 - since) / 1e6, frames, frames * 1e6 / (double)(t1 - since));
+            mode = now; frames = 0; since = t1;
+        }
+    }
     if (last && n < CAP) iv[n++] = (unsigned)(t1 - last);
     last = t1;
     if (t1 - t0 > worst_present) worst_present = (unsigned)(t1 - t0);
@@ -736,6 +752,28 @@ static void harness_guest_caller(uint32_t opd, uint64_t a0, uint64_t a1,
     ppu_guest_call(opd, a0, a1, a2, a3, a4, a5, a6, a7);
 }
 
+/* 60 fps everywhere. The title keeps a display mode per scene and a table of the
+ * present interval each one uses, at 0x01940730: {5, 2, 5, 2}, where 5 is every vblank
+ * (60 fps) and 2 is every second one (30 fps, replays and cutscenes). Its logic runs at
+ * 60 steps a second in both: the main loop (func_00457330) does as many steps per drawn
+ * frame as the interval's divisor (func_00E7816C). With 5 in all four entries a 30 fps
+ * scene does one step per frame and draws each, so it keeps its speed and draws twice as
+ * often. PES_FPS60=0 leaves the title's table alone. */
+static void fps60_table(void)
+{
+    const char* e = getenv("PES_FPS60");
+    if (e && e[0] == '0') return;
+    static const unsigned char want[16] = { 0,0,0,5, 0,0,0,2, 0,0,0,5, 0,0,0,2 };
+    unsigned char* t = vm_base + 0x01940730u;
+    if (memcmp(t, want, sizeof want) != 0) {
+        fprintf(stderr, "[fps60] the mode table is not the 01.04 one; left alone\n");
+        return;
+    }
+    t[7] = 5;
+    t[15] = 5;
+    printf("[fps60] 30 fps scenes drawn at 60 (PES_FPS60=0 for the title's own pacing)\n");
+}
+
 int main(int argc, char** argv)
 {
 #ifdef __APPLE__
@@ -773,6 +811,8 @@ int main(int argc, char** argv)
         fprintf(stderr, "ERROR: could not load %s\n", argv[1]);
         return 1;
     }
+
+    fps60_table();
 
     derive_vfs_root(argv[1]);
     printf("[boot] VFS root: %s\n", ppu_vfs_root);
