@@ -2394,7 +2394,7 @@ fn toolkit_dir(root: &Path) -> PathBuf {
     if is_installed_port(root) {
         install_layout().toolkit()
     } else {
-        root.join("../ps3recomp-up-r8")
+        root.join("../ps3recomp-pes-up")
     }
 }
 

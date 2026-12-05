@@ -24,7 +24,8 @@
 #   port/      the port (PES_ROOT for tools/*.sh): the sources, game/, game_iso/,
 #              BLUS31029_DOWNLOAD (a link or the extracted pack), and what
 #              tools/rebuild.sh writes (analysis/, recompiled/, port/spu, build/)
-#   toolkit/   ps3recomp at 675ed394 + patches/ps3recomp-675ed39-pes13.patch
+#   toolkit/   ps3recomp at e85647a3 + patches/ps3recomp-e85647a-pes13.patch (a 0.1.6
+#              toolkit, 675ed394 + the older patch, is moved to it)
 #   venv/      Python 3.12 with the toolkit's requirements.txt and pycryptodome
 #   profiles/Option File/   when PES_OPTIONFILE is given
 set -e

@@ -85,7 +85,7 @@ Details and next steps in [ROADMAP.md](ROADMAP.md).
 ## Building from source
 
 ```sh
-tools/setup_toolkit.sh                 # the toolkit in ../ps3recomp-up-r8
+tools/setup_toolkit.sh                 # the toolkit in ../ps3recomp-pes-up
 ln -s <folder with the .iso> game_iso  # your disc image, mounted read-only
 # put EBOOT.BIN, PARAM.SFO, ICON0.PNG and PS3LOGO.DAT from the 01.04 PKG in game/
 tools/rebuild.sh                       # decrypt, analyse, lift PPU/SPU/jobs, build

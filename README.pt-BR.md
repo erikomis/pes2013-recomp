@@ -87,7 +87,7 @@ trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 ## Como compilar
 
 ```sh
-tools/setup_toolkit.sh                 # o toolkit em ../ps3recomp-up-r8
+tools/setup_toolkit.sh                 # o toolkit em ../ps3recomp-pes-up
 ln -s <pasta com a .iso> game_iso      # sua imagem do disco, montada só para leitura
 # coloque EBOOT.BIN, PARAM.SFO, ICON0.PNG e PS3LOGO.DAT do PKG 01.04 em game/
 tools/rebuild.sh                       # decifra, analisa, converte PPU/SPU/jobs e compila

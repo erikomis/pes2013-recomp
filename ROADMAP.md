@@ -6,19 +6,22 @@ Status of the native PES 2013 (`BLUS31029`, update 01.04) port to macOS/arm64
 and what comes next. `[x]` = done and verified; `[ ]` = to do. The day-to-day
 work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Status at a glance (2026-11-05)
+## Status at a glance (2026-12-04, launcher 0.1.7)
 
 - **Runs:** boot, logos, title, first-run setup, menus in Portuguese, team
   select, line-ups, anthem and full friendly matches with Data Pack 6 and an
   Option File. A friendly has been played to the end in a window.
-- **Speed:** 60.0 fps in gameplay (p95 17.6 ms) and 30.0 fps in replays, at
-  about 133% CPU, in a headless match on a quiet Apple-silicon Mac. Before the
-  optimisation work it was about 18 fps at 414% CPU.
-- **Sound:** the game's mixer runs in real time with no gaps in play; a frame of
-  0.1-0.2 s at the start of a replay still drops a few blocks.
-- **Next:** that replay-start spike; window modes, internal resolution, image
-  filters and texture packs (being ported); the launcher's first real launch;
-  a career mode test.
+- **Speed:** since 0.1.7 the toolkit is upstream ps3recomp `e85647a3` plus this
+  port's patch, and the scenes the game draws at 30 fps (replays, cut-ins) are
+  drawn at 60 (`PES_FPS60`, 0 turns it off). Headless match, quiet Mac: 57-60
+  fps at 128-143% of a core, about 24% less CPU than 0.1.6 in the same walk.
+  Memory flat over 22 minutes of a match.
+- **Picture:** `PS3_RES_SCALE=auto` (the launcher's "Automatic") picks the
+  largest quarter step that fits the screen the game is shown on, so a 1440p
+  monitor gets 2 (1:1) instead of a soft 2.5; sharpen default 0.6.
+- **Not yet tested on the new toolkit:** a whole long match, the Master League,
+  a physical controller.
+- **Next:** the replay-start audio spike; a career mode test on the new toolkit.
 - **Windows x64 (experimental, Vulkan):** menus, training and matches at 60 fps,
   internal resolution up to 4K, SMAA and CAS (2026-11-27). [Windows guide](docs/WINDOWS.md)
 - **Not yet:** Linux, online.

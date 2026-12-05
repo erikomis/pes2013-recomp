@@ -183,8 +183,9 @@ Preparação parcial; itens abaixo ainda não concluídos:
 ## 5. Organização
 
 - [x] **Commits pendentes:** as correções do toolkit estão no patch
-      `patches/ps3recomp-675ed39-pes13.patch`, aplicado por `tools/setup_toolkit.sh`, e o
-      projeto foi enviado em 06/11. O checkout `../ps3recomp-up-r8` continua com as mudanças
+      `patches/ps3recomp-675ed39-pes13.patch` até a 0.1.6 e, desde a 0.1.7, em
+      `patches/ps3recomp-e85647a-pes13.patch` (sobre o ps3recomp `e85647a3`), aplicado por
+      `tools/setup_toolkit.sh`; o projeto foi enviado em 06/11. O checkout `../ps3recomp-up-r8` continua com as mudanças
       sem commit próprio.
 - [x] **`COMPATIBILITY.md`:** linha do 3D e status do M1 corrigidos (M1 ✅, M2 parcial).
 - [x] **Logs:** os dois maiores (`boot-24.log` 2,9 GB e `boot-27.log` 1,7 GB) apagados;
