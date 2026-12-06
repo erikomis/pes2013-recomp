@@ -79,9 +79,21 @@ pub fn ps(script: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// A string as a PowerShell single-quoted literal.
+/// A string as a PowerShell single-quoted literal. PowerShell also takes the
+/// typographic single quotes (U+2018..U+201B) as quote marks, so each of them
+/// is doubled like ' (as CodeGeneration.EscapeSingleQuotedStringContent does):
+/// a disc image called PES’13.iso must not end the string.
 pub fn ps_quote(v: &str) -> String {
-    format!("'{}'", v.replace('\'', "''"))
+    let mut out = String::with_capacity(v.len() + 2);
+    out.push('\'');
+    for c in v.chars() {
+        out.push(c);
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+    }
+    out.push('\'');
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -461,5 +473,10 @@ mod tests {
     #[test]
     fn quoting() {
         assert_eq!(ps_quote("it's"), "'it''s'");
+        // the typographic single quotes end a PowerShell string as well
+        assert_eq!(ps_quote("PES\u{2019}13'; calc; '"), "'PES\u{2019}\u{2019}13''; calc; '''");
+        for q in ['\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'] {
+            assert_eq!(ps_quote(&q.to_string()), format!("'{q}{q}'"));
+        }
     }
 }

@@ -64,7 +64,9 @@ function Set-Local([string]$name, [string]$value) {
     $lines = @()
     if (Test-Path $f) { $lines = @(Get-Content $f | Where-Object { $_ -notmatch "^\s*\`$env:$name\s*=" }) }
     if (-not $lines) { $lines = @('# This installed port''s settings (written by the launcher''s Install the game).') }
-    $lines += "`$env:$name = '$($value -replace "'", "''")'"
+    # every mark PowerShell ends a single-quoted string with, doubled: ' and the
+    # typographic single quotes U+2018..U+201B (a path must not end the string)
+    $lines += "`$env:$name = '$($value -replace '[''‘’‚‛]', '$0$0')'"
     Set-Content -Path $f -Value $lines -Encoding utf8
 }
 
