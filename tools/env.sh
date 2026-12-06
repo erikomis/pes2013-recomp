@@ -1,7 +1,7 @@
 # Shared settings for the shell scripts in tools/. Sourced, not run (zsh).
 #
 #   PES_ROOT       this repository (default: the parent of tools/)
-#   PS3RECOMP_DIR  the toolkit checkout (default: ../ps3recomp-up-r8)
+#   PS3RECOMP_DIR  the toolkit checkout (default: ../ps3recomp-pes-up, tools/setup_toolkit.sh)
 #   PES_GAME       the game's files and the decrypted EBOOT (default:
 #                  $PES_ROOT/game): EBOOT.elf, EBOOT.BIN, PARAM.SFO
 #   PES_EBOOT      the decrypted PPU ELF the loader and lifter read
@@ -12,7 +12,7 @@
 #                  set PY yourself). The launcher's install sets PS3RECOMP_DIR,
 #                  PES_VENV and PES_KEYS to folders in its own data folder.
 export PES_ROOT=${PES_ROOT:-${0:A:h:h}}
-export PS3RECOMP_DIR=${PS3RECOMP_DIR:-$PES_ROOT/../ps3recomp-up-r8}
+export PS3RECOMP_DIR=${PS3RECOMP_DIR:-$PES_ROOT/../ps3recomp-pes-up}
 export PES_GAME=${PES_GAME:-$PES_ROOT/game}
 export PES_EBOOT=${PES_EBOOT:-$PES_GAME/EBOOT.elf}
 export PES_EBOOT_BIN=${PES_EBOOT_BIN:-$PES_GAME/EBOOT.BIN}

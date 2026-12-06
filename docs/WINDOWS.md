@@ -93,9 +93,9 @@ Closing the window ends the game, after a save in progress finishes.
 
 ## How it differs from the macOS build
 
-- **Toolkit.** macOS builds against erikomis/ps3recomp `675ed394` plus
-  `patches/ps3recomp-675ed39-pes13.patch`. Windows builds against
-  sp00nznet/ps3recomp master `e85647a3`, which already has the Vulkan backend on
+- **Toolkit.** Both build against sp00nznet/ps3recomp master `e85647a3`. macOS
+  adds `patches/ps3recomp-e85647a-pes13.patch` (since 0.1.7; before, the
+  erikomis fork at `675ed394`). Windows builds against `e85647a3`, which already has the Vulkan backend on
   Windows, clang-cl builds, x86 SSE4.1/AVX2 SPU helpers and WASAPI audio, with
   this port's toolkit changes merged onto it (`patches/ps3recomp-e85647a-pes13-windows.patch`).
   Most of them were already upstream; the rest came across: semaphore ids with

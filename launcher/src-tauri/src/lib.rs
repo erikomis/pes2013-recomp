@@ -98,7 +98,8 @@ pub struct Settings {
     /// PS3_UPSCALE: "" (a plain scale) or "metalfx" (macOS 13+).
     pub upscale: String,
     /// PS3_RES_SCALE: the internal resolution as a multiple of 1280x720,
-    /// "" (native), "1.5" (1080p), "2" (1440p) or "3" (4K). Experimental.
+    /// "" (native), "1.5" (1080p), "2" (1440p), "3" (4K) or "auto" (the
+    /// runtime picks it from the screen, when the build has it). Experimental.
     pub res_scale: String,
     /// PS3_ASPECT: "" (16:9, the game's own), "21:9" or "32:9".
     pub aspect: String,
@@ -1111,7 +1112,12 @@ fn launch_env(s: &Settings, port: &Path, gamedata: &Path, disc: Option<&Path>, i
     if (preset.is_some() || !lut.is_empty()) && s.lut_strength < 0.995 {
         set("PS3_LUT_STRENGTH", format!("{:.2}", s.lut_strength.clamp(0.0, 1.0)));
     }
-    if let Some(k) = res_scale_value(&s.res_scale) {
+    if s.res_scale.trim() == "auto" {
+        // The build picks it from the screen; a build without it stays native.
+        if features.contains("PS3_RES_SCALE=auto") {
+            set("PS3_RES_SCALE", "auto".into());
+        }
+    } else if let Some(k) = res_scale_value(&s.res_scale) {
         set("PS3_RES_SCALE", k);
     }
     if let Some(a) = aspect_value(&s.aspect) {
@@ -1739,6 +1745,7 @@ const FEATURE_MARKERS: &[&str] = &[
     "PS3_VSYNC",
     "PS3_UPSCALE",
     "PS3_RES_SCALE",
+    "PS3_RES_SCALE=auto",
     "PS3_ASPECT",
     "PS3_VIBRANCE",
     "PS3_CONTRAST",
@@ -2387,7 +2394,7 @@ fn toolkit_dir(root: &Path) -> PathBuf {
     if is_installed_port(root) {
         install_layout().toolkit()
     } else {
-        root.join("../ps3recomp-up-r8")
+        root.join("../ps3recomp-pes-up")
     }
 }
 

@@ -6,20 +6,25 @@ Estado do porte nativo do PES 2013 (`BLUS31029`, atualização 01.04) para
 macOS/arm64 e o que vem depois. `[x]` = feito e verificado; `[ ]` = a fazer. A
 lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Resumo (2026-11-05)
+## Resumo (04/12/2026, launcher 0.1.7)
 
 - **Roda:** boot, logos, título, configuração inicial, menus em português,
   seleção de times, escalações, hino e amistosos completos com o Data Pack 6 e um
   Option File. Um amistoso já foi jogado até o fim em janela.
-- **Velocidade:** 60,0 fps na partida (p95 17,6 ms) e 30,0 fps nos replays, com
-  cerca de 133% de CPU, numa partida sem janela num Mac Apple Silicon livre. Antes
-  do trabalho de otimização eram uns 18 fps com 414% de CPU.
-- **Som:** o mixer do jogo roda em tempo real sem buracos na partida; um quadro de
-  0,1-0,2 s no início do replay ainda perde alguns blocos.
-- **Próximo:** esse pico no início do replay; modos de janela, resolução interna,
-  filtros de imagem e pacotes de texturas (sendo trazidos); a primeira abertura
-  real pelo launcher; um teste de modo carreira.
-- **Experimental no Windows.** PES 2013 abre o menu principal. [Guia do Windows](docs/WINDOWS.pt-BR.md)
+- **Velocidade:** desde a 0.1.7 o toolkit é o ps3recomp `e85647a3` com o patch
+  deste port, e as cenas que o jogo desenha a 30 fps (replays, cenas curtas) são
+  desenhadas a 60 (`PES_FPS60`, 0 desliga). Partida sem janela, Mac livre: 57-60
+  fps com 128-143% de um núcleo, uns 24% menos CPU que a 0.1.6 no mesmo trajeto.
+  Memória estável em 22 minutos de partida.
+- **Imagem:** `PS3_RES_SCALE=auto` (a opção "Automática" do launcher) escolhe o
+  maior passo de 0,25 que cabe na tela em que o jogo aparece, então um monitor
+  1440p fica com 2 (1:1) em vez de um 2,5 borrado; nitidez padrão 0,6.
+- **Ainda não testado no toolkit novo:** uma partida longa inteira, a Master
+  League, controle físico.
+- **Próximo:** o pico de áudio no início do replay; um teste de modo carreira no
+  toolkit novo.
+- **Windows x64 (experimental, Vulkan):** menus, treino e partidas a 60 fps, resolução
+  interna até 4K, SMAA e CAS (27/11/2026). [Guia do Windows](docs/WINDOWS.pt-BR.md)
 - **Ainda não:** Linux, online.
 
 ---
@@ -185,8 +190,12 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
 
 - [x] Build Windows x64: clang-cl, backend Vulkan, toolkit sobre o sp00nznet/ps3recomp `e85647a3` com as mudanças deste port (`patches/ps3recomp-e85647a-pes13-windows.patch`), scripts em `tools/windows/`. O título de teste do toolkit roda pelo executável do port (27/11/2026).
 - [x] Windows: iniciar o PES 2013 recompilado até o menu principal (27/11/2026).
-- [ ] Windows: verificar taxa de quadros, áudio e controles numa partida.
-- [ ] Windows: os recursos só do Metal no Vulkan (pacotes de texturas, filtros de imagem, SMAA/FXAA, resolução interna, upscaling) e o launcher.
+- [x] Windows: partidas a 60 fps, em 1x e em 1440p/4K internos, com SMAA e CAS; áudio sem buracos no treino (27/11/2026).
+- [x] Windows: resolução interna (`PS3_RES_SCALE`), anisotrópico 16x, SMAA, nitidez CAS, vibrância e contraste no Vulkan (27/11/2026).
+- [ ] Windows: uma partida inteira, uma sessão longa e os controles verificados.
+- [ ] Windows: uniformes quebrados com `VK_DRAW_BATCH_ASYNC`/`PES_SPLIT_PRESENT` (desligados por padrão; causa em aberto).
+- [x] Windows: pacotes de texturas (`PS3_MODS`, o dump, relidos com o jogo aberto) e rostos em HD pelo Real-ESRGAN (28/11/2026).
+- [ ] Windows: o que ainda é só do Metal (FXAA, LUT de cor, grão, MetalFX, teclado virtual, escolha do dispositivo de áudio) e o launcher.
 - [ ] Linux.
 
 ---

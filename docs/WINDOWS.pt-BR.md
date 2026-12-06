@@ -93,9 +93,9 @@ depois de terminar um save em andamento.
 
 ## Diferenças para o build do macOS
 
-- **Toolkit.** O macOS compila contra erikomis/ps3recomp `675ed394` mais
-  `patches/ps3recomp-675ed39-pes13.patch`. O Windows compila contra o master do
-  sp00nznet/ps3recomp em `e85647a3`, que já tem o backend Vulkan no Windows,
+- **Toolkit.** Os dois compilam contra o master do sp00nznet/ps3recomp em
+  `e85647a3`. O macOS soma `patches/ps3recomp-e85647a-pes13.patch` (desde a
+  0.1.7; antes, o fork erikomis em `675ed394`). O Windows compila contra `e85647a3`, que já tem o backend Vulkan no Windows,
   build com clang-cl, helpers de SPU em SSE4.1/AVX2 e áudio WASAPI, com as
   mudanças deste port no toolkit mescladas por cima
   (`patches/ps3recomp-e85647a-pes13-windows.patch`). A maioria já estava no

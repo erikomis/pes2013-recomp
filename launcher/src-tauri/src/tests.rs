@@ -387,6 +387,19 @@ fn res_scale_values() {
     assert_eq!(aspect_value(""), None);
 }
 
+/// "auto" is passed only to a build that has it; an older one stays native.
+#[test]
+fn res_scale_auto() {
+    let mut st = Settings::default();
+    st.res_scale = "auto".into();
+    let e = env_of(&st, &InputEnv::default(), &all_features());
+    assert_eq!(e.get("PS3_RES_SCALE").map(|s| s.as_str()), Some("auto"));
+    let mut old = all_features();
+    old.remove("PS3_RES_SCALE=auto");
+    let e = env_of(&st, &InputEnv::default(), &old);
+    assert!(!e.contains_key("PS3_RES_SCALE"));
+}
+
 /// A launcher.json missing fields loads with their defaults, keeps its own, and
 /// ignores what it does not know.
 #[test]
