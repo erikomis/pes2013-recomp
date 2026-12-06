@@ -132,6 +132,10 @@ Set-Default 'VK_DRAW_BATCH' '1'
 # Anisotropic filtering where the game minifies through mipmaps (the pitch at a
 # distance), as the macOS build's default. PS3_ANISO=0 restores the game's own.
 Set-Default 'PS3_ANISO' '16'
+# Texture packs: folders of <key>.png in mods\ (gitignored), the ones named in
+# PS3_MODS=<pack>,<pack> in use. PS3_MODS_DUMP=<dir> writes every texture the
+# game loads there under the name a pack uses.
+Set-Default 'PS3_MODS_DIR' (Join-Path $root 'mods')
 # HLSL -> SPIR-V translations kept on disk: a shader seen once is not
 # translated again on the RSX thread in a later session.
 Set-Default 'PS3RECOMP_SPIRV_CACHE' (Join-Path $root 'cache\spirv')
@@ -141,6 +145,19 @@ $env:PES_ROOT = $root
 foreach ($o in $Overrides) {
     if ($o -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { Set-Item "env:$($matches[1])" $matches[2] }
     else { throw "not VAR=value: $o" }
+}
+
+# HD faces: with PES_ESRGAN naming realesrgan-ncnn-vulkan.exe (Real-ESRGAN), the
+# texture dump and the faces-hd pack are on, and faces_hd_watch.ps1 enlarges
+# the faces the dump catches while the game runs (tools\upscale_faces.py).
+if ($env:PES_ESRGAN -and (Test-Path $env:PES_ESRGAN)) {
+    if (-not $env:PS3_MODS_DUMP) { $env:PS3_MODS_DUMP = Join-Path $root 'texture-dump' }
+    $packs = @($env:PS3_MODS -split ',' | Where-Object { $_ })
+    if ($packs -notcontains 'faces-hd') { $env:PS3_MODS = (@($packs) + 'faces-hd') -join ',' }
+    New-Item -ItemType Directory -Force (Join-Path $env:PS3_MODS_DIR 'faces-hd') | Out-Null
+    Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass',
+        '-File', (Join-Path $PSScriptRoot 'faces_hd_watch.ps1')) | Out-Null
+    Say "HD faces: dump $($env:PS3_MODS_DUMP), pack $(Join-Path $env:PS3_MODS_DIR 'faces-hd')"
 }
 
 # ---- run -----------------------------------------------------------------

@@ -15,6 +15,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const SCRIPT: &str = include_str!("install.zsh");
+/// The same steps on Windows, run by Windows PowerShell (win.rs).
+pub const SCRIPT_PS1: &str = include_str!("install.ps1");
 
 /// The steps `install.zsh` announces, in order (src/progress.ts has the same).
 #[cfg(test)]
@@ -193,7 +195,8 @@ impl Checked {
 
 /// The bundled sources: a folder with tools/rebuild.sh and BUILD_INFO.json.
 pub fn is_stage(p: &Path) -> bool {
-    p.join("tools/rebuild.sh").is_file() && p.join("tools/install_savedata.py").is_file() && p.join("BUILD_INFO.json").is_file()
+    let rebuild = if cfg!(windows) { "tools/windows/rebuild.ps1" } else { "tools/rebuild.sh" };
+    p.join(rebuild).is_file() && p.join("tools/install_savedata.py").is_file() && p.join("BUILD_INFO.json").is_file()
 }
 
 #[cfg(test)]

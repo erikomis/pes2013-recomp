@@ -354,7 +354,7 @@ pub fn register_external(store: &Store, raw_name: &str, path: &Path) -> Result<P
     let name = sanitize_name(raw_name)?;
     store.free_name(&name)?;
     no_traversal(path)?;
-    let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
+    let path = crate::canon(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let suffix = savedata_of(Path::new(""));
     let root = if path.ends_with(&suffix) {
         path.ancestors().nth(suffix.components().count()).map(Path::to_path_buf).unwrap_or_else(|| path.clone())
@@ -364,11 +364,11 @@ pub fn register_external(store: &Store, raw_name: &str, path: &Path) -> Result<P
     if !savedata_of(&root).is_dir() {
         return Err(format!("{}: it has no {}", root.display(), suffix.display()));
     }
-    let data = store.data.canonicalize().unwrap_or_else(|_| store.data.clone());
+    let data = crate::canon(&store.data).unwrap_or_else(|_| store.data.clone());
     if root.starts_with(data.join("keys")) || root.starts_with(data.join("profiles")) || root == data {
         return Err(format!("{}: that is inside the launcher's own folder", root.display()));
     }
-    if store.builtin_root.as_ref().is_some_and(|b| b.canonicalize().is_ok_and(|b| b == root)) {
+    if store.builtin_root.as_ref().is_some_and(|b| crate::canon(b).is_ok_and(|b| b == root)) {
         return Err(format!("{}: that is the {BUILTIN_NAME} profile", root.display()));
     }
     let mut list = store.externals();
@@ -397,8 +397,8 @@ pub fn delete(store: &Store, id: &str, confirm: &str) -> Result<(), String> {
             if !meta.is_dir() {
                 return Err(format!("{}: not a folder", root.display()));
             }
-            let parent = store.dir().canonicalize().map_err(|e| e.to_string())?;
-            let real = root.canonicalize().map_err(|e| e.to_string())?;
+            let parent = crate::canon(&store.dir()).map_err(|e| e.to_string())?;
+            let real = crate::canon(&root).map_err(|e| e.to_string())?;
             if real.parent() != Some(parent.as_path()) {
                 return Err(format!("{}: not in the profiles folder", root.display()));
             }
@@ -435,7 +435,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("pes-profiles-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let root = root.canonicalize().unwrap();
+        let root = crate::canon(&root).unwrap();
         let s = Store { data: root.join("data"), builtin_root: Some(root.join("port/rpcs3")) };
         fs::create_dir_all(&s.data).unwrap();
         (root, s)
@@ -471,7 +471,7 @@ mod tests {
         assert_eq!(l.len(), 1);
         assert_eq!(l[0].id, BUILTIN_ID);
         assert_eq!(l[0].kind, Kind::Builtin);
-        assert!(l[0].savedata.ends_with("port/rpcs3/dev_hdd0/home/00000001/savedata"));
+        assert!(Path::new(&l[0].savedata).ends_with("port/rpcs3/dev_hdd0/home/00000001/savedata"));
         assert_eq!(resolve(&s, "").unwrap().id, BUILTIN_ID);
         assert!(delete(&s, BUILTIN_ID, BUILTIN_NAME).is_err());
         assert!(resolve(&s, "local:nope").is_err());
@@ -486,7 +486,7 @@ mod tests {
         put_save(&savedata_of(&builtin), "BLUS31029EFACE001", 10, b"");
         // what a real padrão also holds, and what must stay out of a copy
         fs::create_dir_all(builtin.join("dev_hdd0/disc/BLUS31029")).unwrap();
-        std::os::unix::fs::symlink("/", builtin.join("dev_hdd0/disc/BLUS31029/PS3_GAME")).unwrap();
+        crate::symlink_dir(Path::new(if cfg!(windows) { "C:\\" } else { "/" }), &builtin.join("dev_hdd0/disc/BLUS31029/PS3_GAME")).unwrap();
         fs::create_dir_all(builtin.join("trophies")).unwrap();
         fs::write(builtin.join("trophies/NPWR03760_00.json"), "{}").unwrap();
 
@@ -524,7 +524,7 @@ mod tests {
         fs::create_dir_all(&outside).unwrap();
         fs::write(outside.join("keep"), "x").unwrap();
         fs::create_dir_all(s.dir()).unwrap();
-        std::os::unix::fs::symlink(&outside, s.dir().join("link")).unwrap();
+        crate::symlink_dir(&outside, &s.dir().join("link")).unwrap();
         // not listed as a profile, since it is not a real folder
         assert!(resolve(&s, "local:link").is_err());
         assert!(delete(&s, "local:link", "link").is_err());
@@ -541,12 +541,12 @@ mod tests {
 
         let p = register_external(&s, "Flamengo", &ext).unwrap();
         assert_eq!((p.kind, p.read_only, p.id.as_str()), (Kind::External, true, "ext:Flamengo"));
-        assert_eq!(resolve(&s, "ext:Flamengo").unwrap().root, ext.to_string_lossy());
+        assert_eq!(PathBuf::from(resolve(&s, "ext:Flamengo").unwrap().root), crate::canon(&ext).unwrap());
         assert_eq!(usage(&savedata_of(&ext)), before);
 
         // the savedata folder itself registers its root
         let q = register_external(&s, "Outro", &savedata_of(&ext)).unwrap();
-        assert_eq!(q.root, ext.to_string_lossy());
+        assert_eq!(PathBuf::from(&q.root), crate::canon(&ext).unwrap());
 
         for (name, path) in [
             ("a", PathBuf::from("relative/x")),

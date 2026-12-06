@@ -36,6 +36,7 @@ mod steam_art;
 mod trophies;
 mod update;
 mod vdf;
+mod win;
 mod zipfile;
 
 use input_map::{Bindings, InputEnv};
@@ -54,8 +55,17 @@ use tauri::{AppHandle, Emitter, Manager, State};
 const TITLE_ID: &str = "BLUS31029";
 /// The game's executable: it opens its own Metal window, there is no host.
 const GAME_EXE: &str = "PES2013Recomp";
-/// What Play starts, under the port folder.
+/// What Play starts, under the port folder: tools/run.sh on macOS,
+/// tools/windows/run.ps1 on Windows (win.rs).
+#[cfg(not(windows))]
 const RUN_SH: &str = "tools/run.sh";
+#[cfg(windows)]
+const RUN_SH: &str = win::RUN_PS1;
+/// The rebuild script, under the port folder.
+#[cfg(not(windows))]
+const REBUILD_SH: &str = "tools/rebuild.sh";
+#[cfg(windows)]
+const REBUILD_SH: &str = win::REBUILD_PS1;
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -306,13 +316,21 @@ const FRAME_CLOCK_DEFAULT: u32 = 1000;
 const VBLANK_DEFAULT: u32 = 16683;
 const ANISO_DEFAULT: u32 = 16;
 
-fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+pub(crate) fn home() -> PathBuf {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var).or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// The launcher's own folder: launcher.json, profiles, backups, reports, the
 /// game's log. Its `keys/` is not the launcher's to read.
-fn data_root() -> PathBuf {
+pub(crate) fn data_root() -> PathBuf {
+    // PES13_LAUNCHER_DATA moves it (a drive with more room for an install).
+    if let Some(d) = std::env::var_os("PES13_LAUNCHER_DATA").filter(|v| !v.is_empty()) {
+        return PathBuf::from(d);
+    }
+    if cfg!(windows) {
+        return std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home().join(r"AppData\Local")).join("pes13-recomp");
+    }
     if cfg!(target_os = "macos") {
         home().join("Library/Application Support/pes13-recomp")
     } else {
@@ -335,14 +353,24 @@ fn input_map_path() -> PathBuf {
     data_root().join("input.toml")
 }
 
-/// Where texture packs live (PS3_MODS_DIR): <data>/mods.
+/// Where texture packs live (PS3_MODS_DIR): <data>/mods, or on Windows the
+/// folder the port's tools\windows\local.ps1 names (the scripts' own).
 fn mods_dir() -> PathBuf {
-    data_root().join("mods")
+    local_dir("PS3_MODS_DIR").unwrap_or_else(|| data_root().join("mods"))
 }
 
 /// Where "Dump textures" makes the game write them (PS3_MODS_DUMP).
 fn mods_dump_dir() -> PathBuf {
-    data_root().join("texture-dump")
+    local_dir("PS3_MODS_DUMP").unwrap_or_else(|| data_root().join("texture-dump"))
+}
+
+/// Windows: a folder the port folder's local.ps1 sets (PS3_MODS_DIR, ...).
+fn local_dir(name: &str) -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let root = port_root(&load_settings_file())?;
+    win::local_env(&root).into_iter().rev().find(|(k, _)| k == name).map(|(_, v)| PathBuf::from(v)).filter(|v| !v.as_os_str().is_empty())
 }
 
 /// The controls file as Play passes it (see `launch_env`).
@@ -355,6 +383,9 @@ fn input_env() -> InputEnv {
 }
 
 fn rpcs3_dir() -> PathBuf {
+    if cfg!(windows) {
+        return std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| home().join(r"AppData\Roaming")).join("rpcs3");
+    }
     if cfg!(target_os = "macos") {
         home().join("Library/Application Support/rpcs3")
     } else {
@@ -363,7 +394,51 @@ fn rpcs3_dir() -> PathBuf {
 }
 
 fn load_settings_file() -> Settings {
-    fs::read_to_string(settings_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    match fs::read_to_string(settings_path()) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
+        Err(_) if cfg!(windows) => first_settings(),
+        Err(_) => Settings::default(),
+    }
+}
+
+/// Windows, the launcher's first start: what the port folder's
+/// tools\windows\local.ps1 already sets (the picture, fullscreen, the packs,
+/// the language) becomes the settings, so the window shows how the game runs
+/// now and Play does not undo it; then saved, so this happens once.
+fn first_settings() -> Settings {
+    let mut st = Settings::default();
+    if let Some(root) = port_root(&st) {
+        seed_from_local(&mut st, &win::local_env(&root));
+    }
+    let _ = write_settings(&st);
+    st
+}
+
+fn seed_from_local(st: &mut Settings, local: &[(String, String)]) {
+    for (k, v) in local {
+        let v = v.trim();
+        match k.as_str() {
+            "PS3_RES_SCALE" => {
+                st.res_scale = match v.to_ascii_lowercase().as_str() {
+                    "4k" | "2160p" => "3".into(),
+                    "1440p" | "2k" => "2".into(),
+                    "1080p" => "1.5".into(),
+                    "720p" | "1" => String::new(),
+                    "auto" => "auto".into(),
+                    other => res_scale_value(other).unwrap_or_default(),
+                }
+            }
+            "PS3RECOMP_VK_FULLSCREEN" => st.window_mode = if v == "1" { "fullscreen".into() } else { "windowed".into() },
+            "PS3_AA" if v == "smaa" || v == "fxaa" => st.aa = v.into(),
+            "PS3_SHARPEN" => st.sharpen = v.parse().unwrap_or(st.sharpen),
+            "PS3_VIBRANCE" => st.vibrance = v.parse().unwrap_or(st.vibrance),
+            "PS3_CONTRAST" => st.contrast = v.parse().unwrap_or(st.contrast),
+            "PS3_ANISO" => st.aniso = v.parse().unwrap_or(st.aniso),
+            "PS3_LANG" => st.game_lang = v.into(),
+            "PS3_MODS" => st.mods = v.split(',').map(str::trim).filter(|m| !m.is_empty()).map(String::from).collect(),
+            _ => {}
+        }
+    }
 }
 
 fn write_settings(s: &Settings) -> Result<(), String> {
@@ -452,12 +527,20 @@ fn disc_title_id(root: &Path) -> Option<String> {
 
 /// tools/env.sh's PES_MOUNT: where run.sh mounts the image.
 fn default_mount() -> PathBuf {
+    // Windows mounts an image on a drive letter of its own choosing: there is
+    // no fixed mount point (a path that is never a disc).
+    if cfg!(windows) {
+        return data_root().join("no-mount-point");
+    }
     std::env::var_os("PES_MOUNT").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home().join("mnt_pes13"))
 }
 
 /// The image run.sh would mount: `game_iso/*.iso` under the port, first by name
 /// as zsh's glob gives it. Only looked at: nothing near that folder is written.
 fn port_iso(root: &Path) -> Option<PathBuf> {
+    if cfg!(windows) {
+        return win::port_iso(root);
+    }
     let mut v: Vec<PathBuf> = fs::read_dir(root.join("game_iso"))
         .into_iter()
         .flatten()
@@ -471,11 +554,13 @@ fn port_iso(root: &Path) -> Option<PathBuf> {
 
 /// Mounted volumes that are this game's disc.
 fn mounted_discs() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = fs::read_dir("/Volumes")
+    let vols: Vec<PathBuf> = if cfg!(windows) {
+        win::drive_roots()
+    } else {
+        fs::read_dir("/Volumes").into_iter().flatten().flatten().map(|e| e.path()).collect()
+    };
+    let mut v: Vec<PathBuf> = vols
         .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
         .filter(|p| disc_title_id(p).as_deref() == Some(TITLE_ID))
         .collect();
     v.sort();
@@ -516,6 +601,9 @@ fn plist_strings(xml: &str, key: &str) -> Vec<String> {
 
 /// Disc images attached now: (image path, its mount points).
 fn attached_images() -> Vec<(String, Vec<String>)> {
+    if cfg!(windows) {
+        return win::attached_images();
+    }
     if !cfg!(target_os = "macos") {
         return Vec::new();
     }
@@ -535,7 +623,7 @@ fn attached_images() -> Vec<(String, Vec<String>)> {
 
 fn image_of(mount: &Path) -> Option<String> {
     let m = s(mount);
-    attached_images().into_iter().find(|(_, mps)| mps.iter().any(|p| *p == m)).map(|(i, _)| i)
+    attached_images().into_iter().find(|(_, mps)| mps.iter().any(|p| p.eq_ignore_ascii_case(&m))).map(|(i, _)| i)
 }
 
 /// Attach the image read-only at run.sh's mount point (as run.sh itself does,
@@ -543,6 +631,10 @@ fn image_of(mount: &Path) -> Option<String> {
 fn attach_image(image: &Path) -> Result<PathBuf, String> {
     if !image.is_file() {
         return Err(format!("{}: no such file", image.display()));
+    }
+    if cfg!(windows) {
+        let root = win::attach_image(image)?;
+        return disc_root_of(&root).ok_or_else(|| format!("{}: mounted, but it holds no PS3_GAME folder (not a PS3 disc image?)", image.display()));
     }
     if !cfg!(target_os = "macos") {
         return Err("mounting a disc image is macOS only".into());
@@ -644,22 +736,39 @@ pub struct Builds {
     built_at: u64,
 }
 
+/// The game's executable for a port folder: build/BLUS31029/PES2013Recomp on
+/// macOS; on Windows PES_BUILD (local.ps1) or build/BLUS31029-win, with .exe.
+fn game_exe_path(root: &Path) -> PathBuf {
+    if cfg!(windows) {
+        win::build_exe(root)
+    } else {
+        root.join("build").join(TITLE_ID).join(GAME_EXE)
+    }
+}
+
+/// game/EBOOT.elf, the decrypted update (Windows: PES_GAME can move game/).
+fn eboot_elf_path(root: &Path) -> PathBuf {
+    if cfg!(windows) {
+        win::game_dir(root).join("EBOOT.elf")
+    } else {
+        root.join("game/EBOOT.elf")
+    }
+}
+
 fn resolve_builds(root: &Path) -> Builds {
     let file = |p: PathBuf| Some(p).filter(|p| p.is_file());
-    let eboot = file(root.join("build").join(TITLE_ID).join(GAME_EXE));
-    let eboot_elf = file(root.join("game/EBOOT.elf"));
+    let exe_path = game_exe_path(root);
+    let eboot = file(exe_path.clone());
+    let eboot_elf = file(eboot_elf_path(root));
     let run_sh = file(root.join(RUN_SH));
     let mut missing = Vec::new();
-    for (what, v) in [
-        (format!("build/{TITLE_ID}/{GAME_EXE}"), eboot.is_some()),
-        ("game/EBOOT.elf".to_string(), eboot_elf.is_some()),
-        (RUN_SH.to_string(), run_sh.is_some()),
-    ] {
+    let exe_name = exe_path.strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| s(&exe_path));
+    for (what, v) in [(exe_name, eboot.is_some()), ("game/EBOOT.elf".to_string(), eboot_elf.is_some()), (RUN_SH.to_string(), run_sh.is_some())] {
         if !v {
             missing.push(what);
         }
     }
-    let rebuild_sh = file(root.join("tools/rebuild.sh"));
+    let rebuild_sh = file(root.join(REBUILD_SH));
     let o = |p: &Option<PathBuf>| p.as_deref().map(s);
     Builds {
         root: s(root),
@@ -680,7 +789,7 @@ fn install_layout() -> install::Layout {
 /// The port folder "Install the game" made (and Play then uses).
 fn is_installed_port(root: &Path) -> bool {
     let p = install_layout().port();
-    root == p || root.canonicalize().ok() == p.canonicalize().ok()
+    root == p || canon(root).ok() == canon(&p).ok()
 }
 
 /// What tools/rebuild.sh needs on top of tools/env.sh's defaults for this port
@@ -702,7 +811,29 @@ fn port_env(root: &Path, s: &Settings) -> Vec<(String, String)> {
 /// The folder this launcher lives in: launcher/src-tauri/../.. holds tools/.
 fn own_repo() -> Option<PathBuf> {
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    p.join("tools/run.sh").is_file().then(|| p.canonicalize().unwrap_or(p))
+    p.join(RUN_SH).is_file().then(|| plain_canon(&p))
+}
+
+/// canonicalize, without Windows' \\?\ prefix (the scripts and Explorer do
+/// not take it).
+fn plain_canon(p: &Path) -> PathBuf {
+    canon(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// `Path::canonicalize`, without the \\?\ prefix Windows puts on it (paths
+/// are compared with ones that never have it, and handed to scripts).
+pub(crate) fn canon(p: &Path) -> std::io::Result<PathBuf> {
+    let c = p.canonicalize()?;
+    let t = s(&c);
+    Ok(match t.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+        _ => c,
+    })
+}
+
+/// A folder that looks like a port: it has the build folder or the run script.
+fn looks_like_port(p: &Path) -> bool {
+    p.join("build").join(TITLE_ID).is_dir() || (cfg!(windows) && p.join(RUN_SH).is_file() && p.join("port").is_dir())
 }
 
 /// Port folders found on this Mac: PES_ROOT, the folder the launcher comes from,
@@ -723,7 +854,7 @@ fn find_port_dirs_now() -> Vec<Builds> {
         let Ok(it) = fs::read_dir(&dir) else { continue };
         for e in it.flatten() {
             let p = e.path();
-            if p.join("build").join(TITLE_ID).is_dir() && !e.file_name().to_string_lossy().starts_with('.') {
+            if looks_like_port(&p) && !e.file_name().to_string_lossy().starts_with('.') {
                 cands.push(p);
             }
         }
@@ -732,7 +863,7 @@ fn find_port_dirs_now() -> Vec<Builds> {
     let mut v: Vec<Builds> = cands
         .into_iter()
         .filter(|p| p.is_dir())
-        .map(|p| p.canonicalize().unwrap_or(p))
+        .map(|p| plain_canon(&p))
         .filter(|p| seen.insert(p.clone()))
         .map(|p| resolve_builds(&p))
         .collect();
@@ -754,7 +885,18 @@ fn port_root(s: &Settings) -> Option<PathBuf> {
 // ---------------------------------------------------------------------------
 
 fn profile_store(s: &Settings) -> profiles::Store {
-    profiles::Store { data: data_root(), builtin_root: port_root(s).map(|r| r.join("rpcs3")) }
+    profiles::Store { data: data_root(), builtin_root: port_root(s).map(|r| builtin_gamedata(&r)) }
+}
+
+/// The saves the port's scripts use by themselves: <port>/rpcs3, or on Windows
+/// the PS3_GAMEDATA_ROOT its local.ps1 names (run.ps1 reads it).
+fn builtin_gamedata(root: &Path) -> PathBuf {
+    if cfg!(windows) {
+        if let Some(v) = win::local_env(root).into_iter().rev().find(|(k, _)| k == "PS3_GAMEDATA_ROOT").map(|(_, v)| v).filter(|v| !v.is_empty()) {
+            return PathBuf::from(v);
+        }
+    }
+    root.join("rpcs3")
 }
 
 fn active_profile(s: &Settings) -> Result<profiles::Profile, String> {
@@ -859,16 +1001,16 @@ fn tool_path() -> std::ffi::OsString {
     std::env::join_paths(parts).unwrap_or_else(|_| std::env::var_os("PATH").unwrap_or_default())
 }
 
-/// The game builds and runs on macOS (Metal).
+/// The game builds and runs on macOS (Metal) and Windows x64 (Vulkan).
 fn host_supported() -> bool {
-    cfg!(target_os = "macos") || std::env::var_os("PES_ANY_HOST").is_some_and(|v| !v.is_empty())
+    cfg!(target_os = "macos") || cfg!(all(windows, target_arch = "x86_64")) || std::env::var_os("PES_ANY_HOST").is_some_and(|v| !v.is_empty())
 }
 
 fn require_supported_host() -> Result<(), String> {
     if host_supported() {
         Ok(())
     } else {
-        Err(format!("the game runs on macOS only; this is {}", std::env::consts::OS))
+        Err(format!("the game runs on macOS and Windows x64; this is {} {}", std::env::consts::OS, std::env::consts::ARCH))
     }
 }
 
@@ -1048,7 +1190,8 @@ fn launch_env(s: &Settings, port: &Path, gamedata: &Path, disc: Option<&Path>, i
     env.push(("PES_ROOT".into(), self::s(port)));
     env.push(("PS3_GAMEDATA_ROOT".into(), self::s(gamedata)));
     if let Some(d) = disc {
-        env.push(("PES_MOUNT".into(), self::s(d)));
+        // run.ps1 takes a disc folder (or a mounted image's drive) as PES_DISC_DIR
+        env.push((if cfg!(windows) { "PES_DISC_DIR" } else { "PES_MOUNT" }.into(), self::s(d)));
     }
     let mut set = |k: &str, v: String| {
         if features.contains(k) {
@@ -1131,9 +1274,10 @@ fn launch_env(s: &Settings, port: &Path, gamedata: &Path, disc: Option<&Path>, i
     if s.mods_dump {
         set("PS3_MODS_DUMP", self::s(&mods_dump_dir()));
     }
-    // The game's own window.
+    // The game's own window. The Vulkan build (Windows) has its own switch.
     if matches!(s.window_mode.as_str(), "fullscreen" | "borderless") {
         set("PS3_WINDOW_MODE", s.window_mode.clone());
+        set("PS3RECOMP_VK_FULLSCREEN", "1".into());
     }
     if valid_window_size(&s.window_size) {
         set("PS3_WINDOW_SIZE", s.window_size.clone());
@@ -1265,11 +1409,21 @@ fn launch_env(s: &Settings, port: &Path, gamedata: &Path, disc: Option<&Path>, i
 fn launch_argv(s: &Settings, b: &Builds) -> Result<Vec<String>, String> {
     let run = b.run_sh.clone().ok_or_else(|| format!("{RUN_SH} is missing in {}", b.root))?;
     let mut argv = Vec::new();
+    if cfg!(windows) {
+        // run.ps1 ends with the game's exit code; it is the game's parent
+        let _ = s;
+        argv.extend([s_of(&win::powershell()), "-NoProfile".into(), "-NonInteractive".into(), "-ExecutionPolicy".into(), "Bypass".into(), "-File".into(), run]);
+        return Ok(argv);
+    }
     if s.keep_awake && Path::new("/usr/bin/caffeinate").is_file() {
         argv.extend(["/usr/bin/caffeinate".to_string(), "-i".to_string()]);
     }
     argv.extend(["/bin/zsh".to_string(), run]);
     Ok(argv)
+}
+
+fn s_of(p: &Path) -> String {
+    p.to_string_lossy().into_owned()
 }
 
 /// The equivalent command line, shown in Advanced > Environment.
@@ -1428,7 +1582,17 @@ fn start_game(app: AppHandle, state: State<'_, AppState>, diagnostic: Option<boo
     let log2 = log.try_clone().map_err(|e| e.to_string())?;
 
     let mut cmd = game_command(&argv, &env, &root);
-    cmd.stdout(log).stderr(log2);
+    if cfg!(windows) {
+        // run.ps1 writes the game's output itself (cmd's "> PES_LOG 2>&1"), into
+        // the file the stamper reads; PowerShell's own lines go beside it.
+        drop((log, log2));
+        let ps_log = fs::File::create(log_path.with_extension("ps.log")).map_err(|e| e.to_string())?;
+        let ps_log2 = ps_log.try_clone().map_err(|e| e.to_string())?;
+        cmd.env("PES_LOG", self::s(&raw_path));
+        cmd.stdout(ps_log).stderr(ps_log2);
+    } else {
+        cmd.stdout(log).stderr(log2);
+    }
     own_process_group(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| {
         let _ = fs::remove_file(&raw_path);
@@ -1456,8 +1620,16 @@ fn start_game(app: AppHandle, state: State<'_, AppState>, diagnostic: Option<boo
     }
     let a = app.clone();
     let session = report_dir.clone();
+    let awake = cfg!(windows) && s.keep_awake;
     thread::spawn(move || {
+        // Windows: no sleep while the game runs (this thread waits for it)
+        if awake {
+            win::keep_awake(true);
+        }
         let status = child.wait();
+        if awake {
+            win::keep_awake(false);
+        }
         let code = status.as_ref().ok().and_then(|s| s.code()).unwrap_or(-1);
         // the rest of the output into the log before anyone reads it
         done.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -1535,7 +1707,12 @@ fn play_run(s: &Settings, features: &Mutex<FeatureCache>, diagnostic: bool) -> R
     if !b.ok {
         return Err(NotBuilt(format!("missing in {}: {}", b.root, b.missing.join(", "))));
     }
-    let profile = active_profile(s).map_err(Other)?;
+    let mut profile = active_profile(s).map_err(Other)?;
+    // padrão is the folder run.sh / run.ps1 make on the game's first start
+    // anyway (none yet after a fresh install)
+    if !profile.exists && matches!(profile.kind, profiles::Kind::Builtin) && fs::create_dir_all(&profile.savedata).is_ok() {
+        profile.exists = true;
+    }
     if !profile.exists {
         return Err(Other(format!("the Option File profile {}: {} is not there", profile.name, profile.root)));
     }
@@ -1601,6 +1778,16 @@ fn game_command(argv: &[String], env: &[(String, String)], root: &Path) -> Comma
         .stdin(Stdio::null());
     for (k, v) in env {
         cmd.env(k, v);
+    }
+    // run.ps1 reads tools\windows\local.ps1 after the environment, so the
+    // launcher's values also go as its KEY=VALUE arguments, which it applies
+    // last (they win over local.ps1, as the environment wins over run.sh's).
+    if cfg!(windows) {
+        for (k, v) in env {
+            if k != "PES_ROOT" {
+                cmd.arg(format!("{k}={v}"));
+            }
+        }
     }
     cmd
 }
@@ -1774,6 +1961,8 @@ const FEATURE_MARKERS: &[&str] = &[
     "PS3RECOMP_METAL_BIND_ALL",
     "PS3_TELEMETRY",
     "RSX_DRAIN_SPIKE_MS",
+    // the Vulkan build's own (Windows)
+    "PS3RECOMP_VK_FULLSCREEN",
 ];
 
 type Features = BTreeSet<String>;
@@ -2079,6 +2268,10 @@ async fn eject_disc(state: State<'_, AppState>) -> Result<DiscInfo, String> {
         if image_of(&root).is_none() {
             return Err(format!("{}: not a mounted disc image", root.display()));
         }
+        if cfg!(windows) {
+            win::detach_image(&image_of(&root).unwrap_or_default())?;
+            return Ok(disc_info(&st));
+        }
         let out = Command::new("/usr/bin/hdiutil").arg("detach").arg(&root).stdin(Stdio::null()).output().map_err(|e| format!("hdiutil: {e}"))?;
         if !out.status.success() {
             return Err(format!("hdiutil detach: {}", String::from_utf8_lossy(&out.stderr).trim()));
@@ -2166,6 +2359,21 @@ fn take_start_view(state: State<'_, AppState>) -> Option<String> {
 /// Home > Status > "Play shortcut on the Desktop" (play_shortcut.rs).
 #[tauri::command]
 async fn create_play_shortcut(app: AppHandle) -> Result<String, String> {
+    if cfg!(windows) {
+        let _ = app;
+        return tauri::async_runtime::spawn_blocking(|| {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+            let lnk = win::desktop_dir().join("Jogar PES 2013.lnk");
+            win::write_shortcut(&lnk, &exe, play_shortcut::ARG, &dir, Some(&exe), "PES 2013: abre o jogo pelo launcher")?;
+            if let Some(menu) = win::start_menu_dir() {
+                let _ = win::write_shortcut(&menu.join("PES 2013.lnk"), &exe, "", &dir, Some(&exe), "PES 2013 Launcher");
+            }
+            Ok(s(&lnk))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
     if !cfg!(target_os = "macos") {
         return Err("the Play shortcut is macOS only".into());
     }
@@ -2205,11 +2413,32 @@ fn steam_dir() -> PathBuf {
 }
 
 fn steam_target() -> steam::Target {
+    if cfg!(windows) {
+        // the launcher's own exe, which `--play --exit-with-game` turns into the game
+        let exe = std::env::current_exe().unwrap_or_default();
+        return steam::Target::new(&exe).with_options(&format!("{} {}", play_shortcut::ARG, play_shortcut::EXIT_ARG));
+    }
     steam::Target::new(&play_shortcut::executable(&steam_dir().join(play_shortcut::NAME)))
 }
 
 fn steam_available() -> bool {
-    cfg!(target_os = "macos") && app_icon::app_bundle().is_some()
+    cfg!(windows) || (cfg!(target_os = "macos") && app_icon::app_bundle().is_some())
+}
+
+fn steam_root() -> PathBuf {
+    if cfg!(windows) {
+        win::steam_root()
+    } else {
+        steam::root(&home())
+    }
+}
+
+fn steam_running() -> bool {
+    if cfg!(windows) {
+        win::steam_running()
+    } else {
+        steam::running()
+    }
 }
 
 fn steam_art(st: &Settings) -> Option<steam::Art> {
@@ -2224,12 +2453,12 @@ fn steam_art(st: &Settings) -> Option<steam::Art> {
 #[tauri::command]
 async fn steam_status() -> SteamStatus {
     tauri::async_runtime::spawn_blocking(|| {
-        let users = steam::users(&steam::root(&home()));
+        let users = steam::users(&steam_root());
         let t = steam_target();
         SteamStatus {
             available: steam_available(),
             installed: !users.is_empty(),
-            running: steam::running(),
+            running: steam_running(),
             users: users.len(),
             added: users.iter().filter(|u| steam::user_has(u, &t)).count(),
         }
@@ -2252,16 +2481,18 @@ async fn steam_add(app: AppHandle) -> Result<SteamAdded, String> {
     }
     let id = app.config().identifier.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let users = steam::users(&steam::root(&home()));
+        let users = steam::users(&steam_root());
         if users.is_empty() {
             return Err("Steam is not installed here, or nobody has signed in to it yet".to_string());
         }
-        if steam::running() {
+        if steam_running() {
             return Err("steam-running".to_string());
         }
-        let icns = app_icon::app_bundle().and_then(|b| play_shortcut::bundle_icns(&b));
-        fs::create_dir_all(steam_dir()).map_err(|e| e.to_string())?;
-        play_shortcut::write_kind(&steam_dir(), &id, icns.as_deref(), play_shortcut::Kind::Steam)?;
+        if !cfg!(windows) {
+            let icns = app_icon::app_bundle().and_then(|b| play_shortcut::bundle_icns(&b));
+            fs::create_dir_all(steam_dir()).map_err(|e| e.to_string())?;
+            play_shortcut::write_kind(&steam_dir(), &id, icns.as_deref(), play_shortcut::Kind::Steam)?;
+        }
         let art = steam_art(&load_settings_file());
         let t = steam_target();
         for u in &users {
@@ -2277,12 +2508,12 @@ async fn steam_add(app: AppHandle) -> Result<SteamAdded, String> {
 async fn steam_remove(app: AppHandle) -> Result<usize, String> {
     let id = app.config().identifier.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if steam::running() {
+        if steam_running() {
             return Err("steam-running".to_string());
         }
         let t = steam_target();
         let mut n = 0;
-        for u in &steam::users(&steam::root(&home())) {
+        for u in &steam::users(&steam_root()) {
             n += steam::remove(u, &t)? as usize;
         }
         let bundle = steam_dir().join(play_shortcut::NAME);
@@ -2297,7 +2528,7 @@ async fn steam_remove(app: AppHandle) -> Result<usize, String> {
 
 #[tauri::command]
 async fn steam_quit() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(steam::quit).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(|| if cfg!(windows) { win::steam_quit() } else { steam::quit() }).await.map_err(|e| e.to_string())?
 }
 
 // ---------------------------------------------------------------------------
@@ -2365,6 +2596,9 @@ pub struct Prereqs {
 }
 
 fn free_gb(p: &Path) -> Option<u64> {
+    if cfg!(windows) {
+        return win::free_gb(p);
+    }
     let out = command_stdout(Command::new("/bin/df").arg("-k").arg(p))?;
     let kb: u64 = out.lines().nth(1)?.split_whitespace().nth(3)?.parse().ok()?;
     Some(kb / (1024 * 1024))
@@ -2376,6 +2610,17 @@ const BUILD_MIN_GB: u64 = 4;
 /// The Python tools/env.sh uses (PES_VENV's), which also runs the launcher's
 /// calls to tools/install_savedata.py and tools/pes2013_edit.py.
 fn venv_python(root: &Path) -> PathBuf {
+    if cfg!(windows) {
+        // env.ps1: PES_VENV, else <port>\.venv; an installed port's is in the data folder
+        let venv = win::port_var(root, "PES_VENV").map(PathBuf::from).unwrap_or_else(|| {
+            if is_installed_port(root) {
+                install_layout().venv()
+            } else {
+                root.join(".venv")
+            }
+        });
+        return venv.join(r"Scripts\python.exe");
+    }
     if let Some(v) = std::env::var_os("PES_VENV").filter(|v| !v.is_empty()) {
         return PathBuf::from(v).join("bin/python");
     }
@@ -2388,6 +2633,16 @@ fn venv_python(root: &Path) -> PathBuf {
 }
 
 fn toolkit_dir(root: &Path) -> PathBuf {
+    if cfg!(windows) {
+        // env.ps1: PS3RECOMP_DIR, else ..\ps3recomp-pes-win beside the port
+        return win::port_var(root, "PS3RECOMP_DIR").map(PathBuf::from).unwrap_or_else(|| {
+            if is_installed_port(root) {
+                install_layout().toolkit()
+            } else {
+                root.join("../ps3recomp-pes-win")
+            }
+        });
+    }
     if let Some(v) = std::env::var_os("PS3RECOMP_DIR").filter(|v| !v.is_empty()) {
         return PathBuf::from(v);
     }
@@ -2409,6 +2664,21 @@ async fn check_prereqs() -> Prereqs {
         }
         let root = port_root(&st);
         let b = root.as_deref().map(resolve_builds);
+        if cfg!(windows) {
+            // the build tools install_deps.ps1 brings (winget and vcpkg); the
+            // window's "Install" for them runs it
+            let deps = win::deps(root.as_deref().or(Some(&install_layout().port())));
+            p.brew = true;
+            for (name, ok, at) in &deps {
+                add(if *ok {
+                    let c = CheckItem::new("ok", name, "winOk", "installed");
+                    if at.is_empty() { c } else { c.path(Path::new(at)) }
+                } else {
+                    CheckItem::new("warn", name, "winMissing", "missing: tools\\windows\\install_deps.ps1 installs it").var("cmd", "install_deps.ps1")
+                });
+            }
+            p.brew_missing = deps.iter().filter(|(_, ok, _)| !ok).map(|(n, _, _)| n.to_string()).collect();
+        } else {
         add(if p.clt {
             CheckItem::new("ok", "xcode-clt", "cltOk", "installed")
         } else {
@@ -2425,6 +2695,7 @@ async fn check_prereqs() -> Prereqs {
             });
         }
         p.brew_missing = missing.iter().map(|m| m.to_string()).collect();
+        }
         p.need_gb = install::NEED_GB;
         p.data_dir = s(&data_root());
         let disc = find_disc(&st);
@@ -2497,7 +2768,7 @@ fn stage_in(resource_dir: Option<PathBuf>) -> Option<PathBuf> {
         cands.push(res.join("port"));
     }
     cands.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../stage/port"));
-    cands.into_iter().find(|p| install::is_stage(p)).map(|p| p.canonicalize().unwrap_or(p))
+    cands.into_iter().find(|p| install::is_stage(p)).map(|p| plain_canon(&p))
 }
 
 /// Advanced > Install / rebuild: `brew install` what the build still needs.
@@ -2505,6 +2776,9 @@ fn stage_in(resource_dir: Option<PathBuf>) -> Option<PathBuf> {
 /// setup-exit.
 #[tauri::command]
 fn install_brew_deps(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    if cfg!(windows) {
+        return install_windows_deps(app, state);
+    }
     let brew = find_brew().ok_or("Homebrew is not installed (brew.sh)")?;
     let missing = install::brew_missing(&brew_prefix());
     if missing.is_empty() {
@@ -2529,6 +2803,42 @@ fn install_brew_deps(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<S
     let _ = app.emit("setup-line", format!("$ brew install {}", missing.join(" ")));
     stream_child(&app, child, "setup", |s| &s.setup);
     Ok(missing.iter().map(|m| m.to_string()).collect())
+}
+
+/// Windows: tools\windows\install_deps.ps1 (winget: Git, CMake, Ninja, Python
+/// 3.12, LLVM, the VS 2022 Build Tools; vcpkg's sdl2, glslang and Vulkan
+/// headers; the Python venv), from the port folder or the app's sources, for
+/// the install's own folders. winget asks for the administrator's yes itself.
+fn install_windows_deps(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let st = load_settings_file();
+    let root = port_root(&st);
+    let missing = win::deps_missing(root.as_deref().or(Some(&install_layout().port())));
+    let script = root
+        .as_ref()
+        .map(|r| r.join(win::DEPS_PS1))
+        .filter(|p| p.is_file())
+        .or_else(|| bundled_stage(&app).map(|s| s.join(win::DEPS_PS1)).filter(|p| p.is_file()))
+        .ok_or("tools\\windows\\install_deps.ps1 is not in the port folder nor in the app")?;
+    let mut slot = state.setup.lock().unwrap();
+    if slot.is_some() {
+        return Err("an install is already running".into());
+    }
+    let mut cmd = win::ps_file(&script);
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if root.as_deref().is_none_or(is_installed_port) {
+        let l = install_layout();
+        cmd.env("PES_ROOT", l.port()).env("PS3RECOMP_DIR", l.toolkit()).env("PES_VENV", l.venv());
+    }
+    if let Some((k, v)) = win::vcpkg_env(root.as_deref().or(Some(&install_layout().port()))) {
+        cmd.env(k, v);
+    }
+    own_process_group(&mut cmd);
+    let child = cmd.spawn().map_err(|e| format!("powershell: {e}"))?;
+    *slot = Some(child.id());
+    drop(slot);
+    let _ = app.emit("setup-line", format!("$ {}", script.display()));
+    stream_child(&app, child, "setup", |s| &s.setup);
+    Ok(missing)
 }
 
 #[tauri::command]
@@ -2579,7 +2889,11 @@ fn install_job(inputs: &install::Inputs, stage: &Path, need_iso: bool) -> Result
     if !clt_installed() {
         return Err(InstallRefusal::Clt);
     }
-    if !install::brew_missing(&brew_prefix()).is_empty() {
+    if cfg!(windows) {
+        if !win::deps_missing(Some(&install_layout().port())).is_empty() {
+            return Err(InstallRefusal::Brew);
+        }
+    } else if !install::brew_missing(&brew_prefix()).is_empty() {
         return Err(InstallRefusal::Brew);
     }
     let l = install_layout();
@@ -2593,9 +2907,19 @@ fn install_job(inputs: &install::Inputs, stage: &Path, need_iso: bool) -> Result
             return Err(InstallRefusal::Disk(gb));
         }
     }
-    let mut cmd = Command::new("/usr/bin/nice");
-    cmd.args(["-n", "10", "/bin/zsh", "-c", install::SCRIPT])
-        .current_dir(&l.data)
+    let mut cmd = if cfg!(windows) {
+        // the script into the data folder, run from there by PowerShell
+        let script = l.data.join("install.ps1");
+        fs::write(&script, install::SCRIPT_PS1).map_err(|e| InstallRefusal::Other(format!("{}: {e}", script.display())))?;
+        let mut c = win::ps_file(&script);
+        win::below_normal(&mut c);
+        c
+    } else {
+        let mut c = Command::new("/usr/bin/nice");
+        c.args(["-n", "10", "/bin/zsh", "-c", install::SCRIPT]);
+        c
+    };
+    cmd.current_dir(&l.data)
         .env("PATH", tool_path())
         .env("TERM", "dumb")
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -2609,6 +2933,11 @@ fn install_job(inputs: &install::Inputs, stage: &Path, need_iso: bool) -> Result
         .stderr(Stdio::piped());
     for (k, v) in checked.env(&l, stage) {
         cmd.env(k, v);
+    }
+    if cfg!(windows) {
+        if let Some((k, v)) = win::vcpkg_env(Some(&l.port())) {
+            cmd.env(k, v);
+        }
     }
     let jobs = load_settings_file().jobs;
     if jobs > 0 {
@@ -2655,7 +2984,8 @@ fn start_install(app: AppHandle, state: State<'_, AppState>, inputs: install::In
     if !clt_installed() {
         return Err("clt".into());
     }
-    if !install::brew_missing(&brew_prefix()).is_empty() {
+    let missing = if cfg!(windows) { win::deps_missing(Some(&install_layout().port())) } else { install::brew_missing(&brew_prefix()).iter().map(|m| m.to_string()).collect() };
+    if !missing.is_empty() {
         return Err("brew".into());
     }
     let stage = bundled_stage(&app).ok_or("this app carries no port sources (a development build: run scripts/stage_port.py)")?;
@@ -2817,12 +3147,21 @@ fn start_rebuild(app: AppHandle, state: State<'_, AppState>, req: RebuildRequest
     }
     let st = load_settings_file();
     let root = port_root(&st).ok_or("no port folder")?;
-    if !root.join("tools/rebuild.sh").is_file() {
-        return Err(format!("{}: no tools/rebuild.sh", root.display()));
+    if !root.join(REBUILD_SH).is_file() {
+        return Err(format!("{}: no {REBUILD_SH}", root.display()));
     }
-    let mut cmd = Command::new("/usr/bin/nice");
-    cmd.args(["-n", "10", "/bin/zsh", "-c", &rebuild_script(&req.steps)])
-        .current_dir(&root)
+    let mut cmd = if cfg!(windows) {
+        let want: Vec<&str> = STEPS.iter().copied().filter(|s| req.steps.is_empty() || req.steps.iter().any(|x| x == s)).collect();
+        let mut c = win::ps_file(&root.join(REBUILD_SH));
+        c.args(&want);
+        win::below_normal(&mut c);
+        c
+    } else {
+        let mut c = Command::new("/usr/bin/nice");
+        c.args(["-n", "10", "/bin/zsh", "-c", &rebuild_script(&req.steps)]);
+        c
+    };
+    cmd.current_dir(&root)
         .env("PATH", tool_path())
         .env("TERM", "dumb")
         .stdin(Stdio::null())
@@ -2830,16 +3169,21 @@ fn start_rebuild(app: AppHandle, state: State<'_, AppState>, req: RebuildRequest
         .stderr(Stdio::piped());
     // the lifter's; the compile stays at tools/build.sh's BUILD_JOBS
     if let Some(j) = req.jobs.filter(|j| *j > 0) {
-        cmd.env("JOBS", j.to_string());
+        cmd.env("JOBS", j.to_string()).env("LIFT_JOBS", j.to_string());
     }
     for (k, v) in port_env(&root, &st) {
         cmd.env(k, v);
+    }
+    if cfg!(windows) {
+        if let Some((k, v)) = win::vcpkg_env(Some(&root)) {
+            cmd.env(k, v);
+        }
     }
     own_process_group(&mut cmd);
     let child = cmd.spawn().map_err(|e| format!("zsh: {e}"))?;
     *slot = Some(child.id());
     drop(slot);
-    let _ = app.emit("rebuild-line", format!("$ cd {} && tools/rebuild.sh {}", root.display(), if req.steps.is_empty() { STEPS.join(" ") } else { req.steps.join(" ") }));
+    let _ = app.emit("rebuild-line", format!("$ cd {} && {REBUILD_SH} {}", root.display(), if req.steps.is_empty() { STEPS.join(" ") } else { req.steps.join(" ") }));
     stream_child(&app, child, "rebuild", |s| &s.rebuild);
     Ok(())
 }
@@ -2928,6 +3272,9 @@ fn open_url(url: String) -> Result<(), String> {
     if !URL_ALLOWED.iter().any(|p| url.starts_with(p)) || url.chars().any(|c| c.is_whitespace() || c == '"') {
         return Err(format!("{url}: not a link this app opens"));
     }
+    if cfg!(windows) {
+        return win::open_url(&url);
+    }
     Command::new("open").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
@@ -2958,6 +3305,9 @@ fn reveal_target(p: &Path) -> Result<(PathBuf, bool), String> {
 
 fn reveal_unix(p: PathBuf) -> Result<(), String> {
     let (target, select) = reveal_target(&p)?;
+    if cfg!(windows) {
+        return win::reveal(&target, select);
+    }
     let mut cmd = Command::new("open");
     if select {
         cmd.arg("-R");
@@ -3152,6 +3502,13 @@ fn system_info(b: &Builds, disc: Option<&Path>, env: &[(String, String)], argv: 
     line("report", &utc_text(now));
     line("launcher", env!("CARGO_PKG_VERSION"));
     line("os", &format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
+    if cfg!(windows) {
+        for l in win::system_summary().lines() {
+            if let Some((k, v)) = l.split_once(": ") {
+                line(k, v.trim());
+            }
+        }
+    }
     if cfg!(target_os = "macos") {
         line("macos", &format!("{} ({})", command_line("sw_vers", &["-productVersion"]), command_line("sw_vers", &["-buildVersion"])));
         line("model", &command_line("sysctl", &["-n", "hw.model"]));
@@ -3869,4 +4226,25 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests;
+
+/// A link to a folder, for the tests: a symlink on Unix, a junction on Windows
+/// (no administrator needed, and read_dir and canonicalize follow it alike).
+#[cfg(test)]
+pub(crate) fn symlink_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(src, dst)
+    }
+    #[cfg(windows)]
+    {
+        // mklink reads a "/" as the start of an option: backslashes only
+        let w = |p: &Path| p.to_string_lossy().replace('/', "\\");
+        let out = Command::new("cmd").args(["/c", "mklink", "/J"]).arg(w(dst)).arg(w(src)).output()?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(std::io::Error::other(String::from_utf8_lossy(&out.stderr).into_owned()))
+        }
+    }
+}
 

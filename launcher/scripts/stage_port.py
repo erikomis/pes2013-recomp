@@ -38,13 +38,21 @@ TOOLS = [
     'setup_toolkit.sh', 'decrypt_self.py', 'install_savedata.py', 'pes2013_edit.py',
     'weaken_lifted.py',
 ]
+# Windows (tools/windows/*.ps1, the Vulkan toolkit patch, the Python lift
+# helpers the .ps1 scripts call in place of lift_spu.sh / lift_jobs.sh, and the
+# HD faces tool). local.ps1 is a machine's own and never staged.
+WINDOWS = (['patches/ps3recomp-e85647a-pes13-windows.patch',
+            'tools/lift_spu.py', 'tools/lift_jobs.py', 'tools/upscale_faces.py']
+           + ['tools/windows/' + t for t in ('env.ps1', 'run.ps1', 'rebuild.ps1', 'build.ps1', 'setup_toolkit.ps1',
+                                             'install_deps.ps1', 'faces_hd_watch.ps1')])
 WANT = (['LICENSE', 'CREDITS.md', 'CREDITS.pt-BR.md',
          'port/CMakeLists.txt', 'port/config.toml', 'port/main.cpp', 'port/stubs.cpp',
          'port/pes_leagues.cpp', 'port/pes_ml.cpp', 'port/pes_memsnap.cpp', 'port/pes_events.cpp',
          'port/lifted_overrides.txt',
          'patches/ps3recomp-e85647a-pes13.patch', 'patches/ps3recomp-e85647a-pes13-0.1.7.patch',
          'patches/ps3recomp-675ed39-pes13.patch']
-        + ['tools/' + t for t in TOOLS])
+        + ['tools/' + t for t in TOOLS]
+        + WINDOWS)
 
 
 def git(*args, check=True):

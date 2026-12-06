@@ -109,12 +109,20 @@ pub struct Target {
     pub exe: String,
     /// Its folder, quoted.
     pub start_dir: String,
+    /// Steam's LaunchOptions (Windows: the launcher's own exe takes
+    /// `--play --exit-with-game`; on macOS the shortcut bundle needs none).
+    pub options: String,
 }
 
 impl Target {
     pub fn new(exe: &Path) -> Self {
         let dir = exe.parent().unwrap_or(Path::new("/"));
-        Target { exe: quoted(exe), start_dir: quoted(dir) }
+        Target { exe: quoted(exe), start_dir: quoted(dir), options: String::new() }
+    }
+
+    pub fn with_options(mut self, options: &str) -> Self {
+        self.options = options.to_string();
+        self
     }
 
     pub fn id(&self) -> u32 {
@@ -137,10 +145,14 @@ fn entry(t: &Target, icon: &str, old: Option<List>) -> List {
     e.set("Exe", vdf::str_value(&t.exe));
     e.set("StartDir", vdf::str_value(&t.start_dir));
     e.set("icon", vdf::str_value(icon));
+    if !t.options.is_empty() {
+        e.set("LaunchOptions", vdf::str_value(&t.options));
+    }
     if fresh {
+        let options = vdf::str_value(&t.options);
         for (k, v) in [
             ("ShortcutPath", vdf::str_value("")),
-            ("LaunchOptions", vdf::str_value("")),
+            ("LaunchOptions", options),
             ("IsHidden", Value::Int(0)),
             ("AllowDesktopConfig", Value::Int(1)),
             ("AllowOverlay", Value::Int(1)),

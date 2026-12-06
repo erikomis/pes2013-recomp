@@ -32,6 +32,60 @@ On this machine, build only when no `PES2013Recomp` is running and with
 `nice` (the repository's `AGENTS.md`). `node_modules`, `dist` and
 `src-tauri/target` are ignored.
 
+## Windows
+
+The same app runs on Windows x64, where the port builds and runs on Vulkan
+([docs/WINDOWS.md](../docs/WINDOWS.md)). What differs is in
+`src-tauri/src/win.rs` and a few `cfg!(windows)` branches:
+
+- **Build it** with `npm run release:win`: `scripts/stage_port.py`, then
+  `tauri build --config src-tauri/tauri.windows.bundle.conf.json`, which makes a
+  per-user NSIS installer (`bundle/nsis/PES 2013 Launcher_<version>_x64-setup.exe`;
+  no administrator). It needs Rust (MSVC toolchain) and the VS 2022 Build Tools,
+  which the port's build needs anyway, and the WebView2 runtime every Windows 10
+  and 11 has.
+- **Its folder** is `%LOCALAPPDATA%\pes13-recomp` (`PES13_LAUNCHER_DATA` moves it,
+  e.g. to a drive with room for an install).
+- **Play** runs `tools\windows\run.ps1` with Windows PowerShell. The settings go
+  in its environment and also as its `KEY=VALUE` arguments, which it applies
+  after the port folder's `tools\windows\local.ps1`, so the launcher's win. The
+  game writes its output straight into the launcher's log (`PES_LOG`); a disc
+  that is mounted (any drive letter) is passed as `PES_DISC_DIR`. Stop closes the
+  game's window (`taskkill /T`), which ends it the way closing it does; 8 s
+  later whatever is left is ended. "Keep the PC awake" holds off sleep while the
+  game runs.
+- **A port folder's local.ps1** is read too: the build where `PES_BUILD` puts it,
+  the disc image in `PES_ISO`, the built-in profile in `PS3_GAMEDATA_ROOT`, the
+  texture packs in `PS3_MODS_DIR`. On its first start the launcher takes that
+  file's picture, fullscreen, packs and language as its own settings.
+- **Install the game** runs `src-tauri/src/install.ps1` (the same steps as
+  install.zsh): the sources with robocopy, `setup_toolkit.ps1`, the venv with
+  the py launcher's Python 3.12, the update unpacked with the toolkit's
+  `pkg_extract.py`, the disc image written into the installed port's local.ps1,
+  the data pack as a junction (or unpacked), then `rebuild.ps1` step by step. A newer launcher's toolkit patch replaces the one
+  `setup_toolkit.ps1` applied before (it keeps a copy in the toolkit's `.git`),
+  and the analysis, the lift and the SPU images are redone, as on macOS. The
+  build tools come from `tools\windows\install_deps.ps1` (winget and vcpkg)
+  instead of Homebrew; a vcpkg another port already has (one folder down from
+  the Desktop or the user folder) is used through `VCPKG_ROOT`. The headless
+  `--prepare` does the same.
+- **Disc images** are attached with `Mount-DiskImage` (read-only) and found on
+  their drive letter; Eject detaches them.
+- **The Play shortcut** is a `.lnk` on the Desktop (`--play`) and one in the
+  Start menu; **Add to Steam** points the entry at the launcher's own exe with
+  `--play --exit-with-game` as its launch options.
+- **Texts** that say Mac, Finder or Homebrew have Windows versions (`winEn`,
+  `winPt` in `src/i18n.ts`); a control the Vulkan build lacks says so, as on
+  macOS, from the names in the executable (`PS3RECOMP_VK_FULLSCREEN` is its
+  fullscreen).
+
+Checked on Windows 11 with an RTX 4070 Ti SUPER (2026-12-06): `cargo test`
+(97 tests), the first start taking a port's local.ps1, Play and Stop, and the
+headless install from the disc image, the 01.04 .pkg and the Data Pack 6
+folder into a fresh data folder, through to Play from that install (with a
+toolkit patch upgrade on the way, and the vcpkg of another port found on the
+Desktop).
+
 ## Install the game
 
 The repository is private, so the app carries the port's own sources instead of

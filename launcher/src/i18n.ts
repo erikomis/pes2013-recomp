@@ -1439,8 +1439,78 @@ export function lang(): Lang {
   return current;
 }
 
+/** The host the launcher runs on ("macos", "windows", ...), from get_status. */
+let platform = "macos";
+export function setPlatform(os: string): boolean {
+  const changed = os !== platform;
+  platform = os;
+  return changed;
+}
+
+/** Windows: the texts that say Mac, Finder or Homebrew, said for Windows, and
+ * the keys only Windows has (the build tools' checks). Looked up first there. */
+const winEn: Record<string, string> = {
+  "settings.windowModeHint": "Window or fullscreen. The Vulkan build has its own fullscreen (PS3RECOMP_VK_FULLSCREEN); borderless is the same there.",
+  "settings.fullscreenMac": "Fullscreen",
+  "settings.keepAwake": "Keep the PC awake while playing",
+  "settings.keepAwakeHint": "Tells Windows not to sleep or turn the screen off while the game runs, so a long match with a controller does not let it sleep.",
+  "settings.keepAwakeShort": "Keep the PC awake",
+  "controls.notesTitle": "On Windows",
+  "controls.notes": "Saved to input.toml as soon as a binding changes; the game reads it when it starts (PS3_INPUT_MAP). The controller's own sticks always move the PS3 sticks; the mouse moves the right stick. In the game, a click captures the mouse and Esc (also START) releases it. A controller the launcher does not see can still be bound from the list.",
+  "install.lead": "Install the game on Home does all of this in one go from your own files. Here: what the PC has, which port folder Play uses (the installed one, or a developer's checkout), and tools\\windows\\rebuild.ps1 step by step. The compile goes through tools\\windows\\build.ps1, with its guards (one build at a time, a memory check).",
+  "log.open": "Show in Explorer",
+  "report.sessionsLead": "Each debug session's folder: the log, the captures and the session index. Create a .zip to send it to someone.",
+  "report.privacy": "The .zip holds the log, your Windows version, processor, memory and GPU, and the captured frames (as PNG). Your user folder's path is replaced by ~. It holds no saves and nothing from the launcher's keys folder.",
+  "home.otherRunningRefused": "Another PES2013Recomp is already running on this PC (a terminal or another session). This launcher does not stop what it did not start: close that one first.",
+  "inst.lead": "Choose your own files and press Install the game. The app copies the port's sources, downloads the ps3recomp toolkit, extracts the update, decrypts it with your key file and compiles the game on this PC: about {min} minutes and {gb} GB of disk. Nothing from the game comes with the app. If you quit or something fails, pressing Install again continues where it stopped.",
+  "inst.leadRunning": "Installing. The PC stays usable; the app has to stay open (closing it stops the install, and the next Install continues it).",
+  "inst.ask": "Install the game now? It takes about {min} minutes and about {gb} GB of disk, and uses the processor heavily while it compiles. The PC stays usable.",
+  "inst.noBrew": "The build needs: {cmd}",
+  "inst.askBrew": "The build needs tools that are not on this PC yet:\n\n{cmd}\n\ntools\\windows\\install_deps.ps1 installs them (winget: Git, CMake, Ninja, Python 3.12, LLVM and the Visual Studio Build Tools; vcpkg: SDL2, glslang, Vulkan headers). It downloads several GB and Windows asks for the administrator's permission for some of them. Run it now?",
+  "inst.brewNeeded": "The build needs: {cmd} (Advanced > Install / rebuild > Install what is missing)",
+  "inst.brewRunning": "Installing the build tools (winget and vcpkg; their output is in Advanced > Install / rebuild). This can take a long time…",
+  "inst.brewFailed": "The tools' install stopped with an error: see Advanced > Install / rebuild.",
+  "prereq.brewInstall": "Install what is missing (winget + vcpkg)",
+  "prereq.brewFailed": "The install stopped with an error ({code}); see the output above.",
+  "prereq.msg.winOk": "installed",
+  "prereq.msg.winMissing": "missing: Install what is missing runs tools\\windows\\install_deps.ps1",
+  "prereq.name.visual studio build tools": "Visual Studio Build Tools (C++)",
+  "prereq.name.llvm": "LLVM (clang-cl)",
+  "prereq.name.vcpkg": "vcpkg (SDL2, glslang, Vulkan)",
+};
+const winPt: Record<string, string> = {
+  "settings.windowModeHint": "Janela ou tela cheia. A build Vulkan tem a sua própria tela cheia (PS3RECOMP_VK_FULLSCREEN); sem bordas é igual a ela.",
+  "settings.fullscreenMac": "Tela cheia",
+  "settings.keepAwake": "Manter o PC acordado enquanto joga",
+  "settings.keepAwakeHint": "Pede ao Windows para não dormir nem desligar a tela enquanto o jogo roda, para uma partida longa jogando só com o controle.",
+  "settings.keepAwakeShort": "Manter o PC acordado",
+  "controls.notesTitle": "No Windows",
+  "controls.notes": "Salvo em input.toml assim que uma associação muda; o jogo lê o arquivo ao abrir (PS3_INPUT_MAP). Os analógicos do próprio controle sempre movem os analógicos do PS3; o mouse move o direito. No jogo, um clique captura o mouse e Esc (também START) o solta. Um controle que o launcher não enxerga ainda pode ser associado pela lista.",
+  "install.lead": "O Instalar o jogo do Início faz tudo isto de uma vez a partir dos seus arquivos. Aqui: o que o PC tem, qual pasta do port o Jogar usa (a instalada, ou o checkout de um desenvolvedor) e o tools\\windows\\rebuild.ps1 etapa por etapa. A compilação passa pelo tools\\windows\\build.ps1, com as proteções dele (uma por vez, conferência de memória).",
+  "log.open": "Mostrar no Explorador",
+  "report.sessionsLead": "A pasta de cada sessão de depuração: o log, as capturas e o índice da sessão. Crie um .zip para mandar a alguém.",
+  "report.privacy": "O .zip leva o log, a versão do Windows, o processador, a memória e a GPU, e os quadros capturados (em PNG). O caminho da sua pasta de usuário vira ~. Ele não leva saves nem nada da pasta de chaves do launcher.",
+  "home.otherRunningRefused": "Já há outro PES2013Recomp rodando neste PC (um terminal ou outra sessão). Este launcher não para o que não abriu: feche aquele primeiro.",
+  "inst.lead": "Escolha os seus próprios arquivos e aperte Instalar o jogo. O app copia o código do port, baixa o toolkit ps3recomp, extrai a atualização, descriptografa com o seu arquivo de chaves e compila o jogo neste PC: cerca de {min} minutos e {gb} GB de disco. Nada do jogo vem com o app. Se você sair ou algo falhar, apertar Instalar de novo continua de onde parou.",
+  "inst.leadRunning": "Instalando. Dá para usar o PC; o app precisa ficar aberto (fechar para a instalação, e o próximo Instalar continua de onde parou).",
+  "inst.ask": "Instalar o jogo agora? Leva cerca de {min} minutos e uns {gb} GB de disco, e usa bastante o processador enquanto compila. Dá para usar o PC.",
+  "inst.noBrew": "A compilação precisa de: {cmd}",
+  "inst.askBrew": "A compilação precisa de ferramentas que este PC ainda não tem:\n\n{cmd}\n\nO tools\\windows\\install_deps.ps1 instala tudo (winget: Git, CMake, Ninja, Python 3.12, LLVM e as Ferramentas de Build do Visual Studio; vcpkg: SDL2, glslang, cabeçalhos do Vulkan). Ele baixa vários GB e o Windows pede permissão de administrador para alguns. Rodar agora?",
+  "inst.brewNeeded": "A compilação precisa de: {cmd} (Avançado > Instalar / recompilar > Instalar o que falta)",
+  "inst.brewRunning": "Instalando as ferramentas de compilação (winget e vcpkg; a saída fica em Avançado > Instalar / recompilar). Pode demorar bastante…",
+  "inst.brewFailed": "A instalação das ferramentas parou com erro: veja Avançado > Instalar / recompilar.",
+  "prereq.brewInstall": "Instalar o que falta (winget + vcpkg)",
+  "prereq.brewFailed": "A instalação parou com erro ({code}); veja a saída acima.",
+  "prereq.msg.winOk": "instalado",
+  "prereq.msg.winMissing": "falta: o Instalar o que falta roda o tools\\windows\\install_deps.ps1",
+  "prereq.name.visual studio build tools": "Ferramentas de Build do Visual Studio (C++)",
+  "prereq.name.llvm": "LLVM (clang-cl)",
+  "prereq.name.vcpkg": "vcpkg (SDL2, glslang, Vulkan)",
+};
+
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  const s = (current === "pt-BR" ? ptBR[key] : undefined) ?? en[key] ?? key;
+  const win = platform === "windows" ? (current === "pt-BR" ? winPt[key] : undefined) ?? winEn[key] : undefined;
+  const s = win ?? (current === "pt-BR" ? ptBR[key] : undefined) ?? en[key] ?? key;
   return s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 }
 

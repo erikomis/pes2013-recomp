@@ -73,9 +73,13 @@ function Import-BuildEnv {
     if (-not (Test-Path $vswhere)) { throw 'Visual Studio 2022 Build Tools not found (no vswhere.exe). Run tools\windows\install_deps.ps1.' }
     $vs = & $vswhere -products * -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (-not $vs) { throw 'Visual Studio Build Tools has no C++ workload (Microsoft.VisualStudio.Component.VC.Tools.x86.x64).' }
+    # VsDevCmd points VCPKG_ROOT at Visual Studio's own vcpkg, which has none of
+    # the packages: the caller's (the launcher's, or the user's) is kept.
+    $vcpkgRoot = $env:VCPKG_ROOT
     cmd /c "`"$vs\Common7\Tools\VsDevCmd.bat`" -arch=amd64 -host_arch=amd64 -no_logo >nul 2>nul && set" | ForEach-Object {
         if ($_ -match '^([^=]+)=(.*)$') { Set-Item "env:$($matches[1])" $matches[2] }
     }
+    if ($vcpkgRoot) { $env:VCPKG_ROOT = $vcpkgRoot }
     $llvm = Join-Path $env:ProgramFiles 'LLVM\bin'
     if (-not (Test-Path (Join-Path $llvm 'clang-cl.exe'))) { throw "LLVM (clang-cl) not found in $llvm. Run tools\windows\install_deps.ps1." }
     $env:Path = "$llvm;" + $env:Path
@@ -92,6 +96,14 @@ function Find-Vcpkg {
     # inFAMOUS 2 port's, which installs the same three packages.
     $cands += Get-ChildItem -Path (Split-Path $script:PES_ROOT -Parent) -Directory -ErrorAction SilentlyContinue |
               ForEach-Object { Join-Path $_.FullName 'vcpkg' }
+    # ... or one folder down from the Desktop or the user folder (a port the
+    # launcher installed lives elsewhere), as the launcher looks
+    foreach ($base in @([Environment]::GetFolderPath('Desktop'), $env:USERPROFILE)) {
+        if ($base) {
+            $cands += Get-ChildItem -Path $base -Directory -ErrorAction SilentlyContinue |
+                      ForEach-Object { Join-Path $_.FullName 'vcpkg' }
+        }
+    }
     foreach ($c in $cands) {
         if ((Test-Path "$c\scripts\buildsystems\vcpkg.cmake") -and
             (Test-Path "$c\installed\x64-windows\include\SDL2\SDL.h") -and

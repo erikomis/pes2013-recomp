@@ -7341,10 +7341,23 @@ index c4e4d849..32228952 100644
      rsx_dispatch_sink sink;
  
 diff --git a/libs/video/rsx_draw_engine.c b/libs/video/rsx_draw_engine.c
-index f8a97a62..0124c6e6 100644
+index f8a97a62..27527eea 100644
 --- a/libs/video/rsx_draw_engine.c
 +++ b/libs/video/rsx_draw_engine.c
-@@ -40,7 +40,9 @@ extern u32 ppu_vm_size;
+@@ -23,6 +23,12 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
++#if defined(_WIN32)
++#include <io.h>         /* PS3_MODS: the packs' folders (_findfirst64) */
++#else
++#include <dirent.h>     /* PS3_MODS: the packs' folders */
++#endif
++#include <sys/stat.h>   /* PS3_MODS: the packs' folders, PS3_MODS_DUMP's */
+ #include "ps3emu/log_first.h"
+ 
+ /* Guest memory and the RSX offset resolvers, declared the way every backend
+@@ -40,7 +46,9 @@ extern u32 ppu_vm_size;
  
  /* ------------------------------------------------------------------------- */
  
@@ -7355,7 +7368,7 @@ index f8a97a62..0124c6e6 100644
  #define ENG_MAX_ZDEPTHS    64
  #define ENG_MAX_TEXTURES   RSX_DRAW_ENGINE_TEXTURE_CACHE
  #define ENG_MAX_VTEXTURES  64
-@@ -994,6 +996,7 @@ static u32 eng_current_target_set(u32 slots[RSX_BE_MAX_COLOR_TARGETS])
+@@ -994,6 +1002,7 @@ static u32 eng_current_target_set(u32 slots[RSX_BE_MAX_COLOR_TARGETS])
          if (seen) break;
          slots[n++] = slot;
      }
@@ -7363,7 +7376,7 @@ index f8a97a62..0124c6e6 100644
      return n;
  }
  
-@@ -1330,6 +1333,18 @@ static u32 eng_zdepth_as_color(u32 slot, const rsx_dsp_texture* t)
+@@ -1330,6 +1339,18 @@ static u32 eng_zdepth_as_color(u32 slot, const rsx_dsp_texture* t)
      const int z16 = z->zfmt == 1u;      /* SURFACE_FORMAT Z16 */
      const int bytes = base_fmt == RSX_TEX_FMT_A8R8G8B8 && !z16 && !rsx_texture_argb_is_rgba();
      const int d16 = base_fmt == RSX_TEX_FMT_DEPTH16 && z16;
@@ -7382,7 +7395,7 @@ index f8a97a62..0124c6e6 100644
      if (s_depth_via_guest || !g.be->depth_as_color || !g.be->surface_view ||
          !z->handle || !(bytes || d16) || !(t->format & RSX_TEX_FMT_LINEAR) ||
          t->cubemap || t->dimension == 3 || t->mipmaps > 1)
-@@ -1344,7 +1359,8 @@ static u32 eng_zdepth_as_color(u32 slot, const rsx_dsp_texture* t)
+@@ -1344,7 +1365,8 @@ static u32 eng_zdepth_as_color(u32 slot, const rsx_dsp_texture* t)
          const u32 tex = g.be->depth_as_color(g.be->user, z->handle, t->width, t->height,
                                               base_fmt);
          if (!tex) return 0;
@@ -7392,7 +7405,587 @@ index f8a97a62..0124c6e6 100644
          z->conv = tex;
          z->conv_w = t->width; z->conv_h = t->height; z->conv_fmt = base_fmt;
          z->conv_serial = z->depth_serial;
-@@ -1865,12 +1881,43 @@ static void eng_zdepth_wrote(u32 slot, const rsx_dsp_surface* sf)
+@@ -1506,6 +1528,518 @@ static int eng_staging_reserve(u32 bytes)
+     return 1;
+ }
+ 
++/* ---- texture packs (PS3_MODS) ---------------------------------------------
++ * A pack is a folder of PNGs, each named by the key of the texture it
++ * replaces: 16 hex digits, then optionally anything that is not a hex digit
++ * (`3f09a1c2b4d5e6f7.png`, `3f09a1c2b4d5e6f7_logo.png`), anywhere below the
++ * folder.
++ *
++ *   PS3_MODS=<pack>,<pack>,..  the packs in use, first wins when two replace
++ *                              the same texture; each a folder name inside
++ *                              PS3_MODS_DIR, or an absolute path. Unset or
++ *                              empty: no packs (nothing below runs).
++ *   PS3_MODS_DIR=<dir>         where packs live (a launcher: <data>/mods).
++ *   PS3_MODS_DUMP=<dir>        writes every colour texture the game uploads,
++ *                              once each, as <dir>/<key>.png, the name a pack
++ *                              uses, and a line in <dir>/textures.txt (key,
++ *                              size, format, guest address). Dump, edit,
++ *                              drop the file into a pack.
++ *
++ * The key is the texture's content, not where it sits: the engine's content
++ * hash (eng_texture_content_hash, over every level of the texture as the
++ * guest stored it) mixed with its SET_TEXTURE_FORMAT base and size, so a
++ * texture streamed to another address keeps its key, and a texture the game
++ * rewrites gets a new one. Changing that hash renames every pack file.
++ *
++ * A second key covers level 0 alone (eng_texmod_key_level0): a title that
++ * uploads a texture before its smaller levels are filled in (PES 2013's kits)
++ * gets a new full key on every load while the image is the same. A pack file
++ * may be named by either key; the dump names files by the full key and lists
++ * both in <dir>/textures-level0.txt ("<full key> <level-0 key>").
++ *
++ * Colour textures only: those decoded to RGBA8 (A8R8G8B8, D8R8G8B8, the
++ * packed 16-bit formats) or block-compressed (DXT1/3/5). A replacement is
++ * uploaded as RGBA8 at its own size (larger is fine: a higher-resolution
++ * pack), with a box-filtered mip chain when the original has mips, and keeps
++ * the original's sampler state and channel crossbar: the PNG holds the
++ * channels as the texture stores them, so one the game reads through a
++ * remap looks remapped in the dump too, and the replacement is read the same
++ * way. A texture the game samples with unnormalised coordinates (format bit
++ * 0x40) must keep its size. Cube maps and volumes are not replaced. */
++typedef struct { u64 key; u32 path; u16 pack; u8 logged, bad; } eng_mod_entry;
++static struct {
++    int init, on;
++    eng_mod_entry* e; u32 n, cap;
++    u32* idx; u32 idx_size;              /* open addressing, entry index + 1 */
++    char* pool; u32 pool_used, pool_cap; /* file paths */
++    char pack[16][160]; u32 npacks;
++    char root[16][600];                  /* each pack's folder (hot reload) */
++    long long stamp[16];                 /* its files' newest change, at the last scan */
++    clock_t last_check;
++    char dump_dir[512];
++    u64* dumped; u32 dumped_n, dumped_size;
++    u32 applied;
++} s_mods;
++
++static u64 eng_texmod_key(u64 content, u32 fmt, u32 w, u32 h)
++{
++    u64 k = content ^ (((((u64)(fmt & 0x9Fu)) << 48) | ((u64)w << 24) | (u64)h) * 0x9E3779B97F4A7C15ull);
++    k ^= k >> 33; k *= 0xFF51AFD7ED558CCDull; k ^= k >> 33; k *= 0xC4CEB9FE1A85EC53ull; k ^= k >> 33;
++    return k ? k : 1u;
++}
++
++/* The level-0 key: a different mix, so it never equals a full key. */
++static u64 eng_texmod_key_level0(u64 content, u32 fmt, u32 w, u32 h)
++{
++    return eng_texmod_key(content ^ 0x4C3056454C30304Bull, fmt, w, h);
++}
++
++static int eng_hexval(int c)
++{
++    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
++         : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
++}
++
++/* The key a pack file's name gives, or 0. */
++static u64 eng_mod_name_key(const char* name)
++{
++    u64 k = 0;
++    for (int i = 0; i < 16; i++) {
++        const int v = eng_hexval((unsigned char)name[i]);
++        if (v < 0) return 0;
++        k = (k << 4) | (u64)v;
++    }
++    if (eng_hexval((unsigned char)name[16]) >= 0) return 0;
++    const size_t n = strlen(name);
++    if (n < 20 || name[n - 4] != '.' || (name[n - 3] | 32) != 'p' || (name[n - 2] | 32) != 'n' ||
++        (name[n - 1] | 32) != 'g') return 0;
++    return k ? k : 1u;
++}
++
++static const eng_mod_entry* eng_mod_find(u64 key)
++{
++    if (!s_mods.idx_size) return NULL;
++    for (u32 p = (u32)(key ^ (key >> 32)) & (s_mods.idx_size - 1u); s_mods.idx[p];
++         p = (p + 1) & (s_mods.idx_size - 1u))
++        if (s_mods.e[s_mods.idx[p] - 1].key == key) return &s_mods.e[s_mods.idx[p] - 1];
++    return NULL;
++}
++
++static void eng_mod_index_rebuild(void)
++{
++    u32 size = 64;
++    while (size < s_mods.n * 2u + 2u) size <<= 1;
++    u32* idx = (u32*)calloc(size, sizeof *idx);
++    if (!idx) return;
++    free(s_mods.idx);
++    s_mods.idx = idx; s_mods.idx_size = size;
++    for (u32 i = 0; i < s_mods.n; i++) {
++        u32 p = (u32)(s_mods.e[i].key ^ (s_mods.e[i].key >> 32)) & (size - 1u);
++        while (idx[p]) p = (p + 1) & (size - 1u);
++        idx[p] = i + 1;
++    }
++}
++
++/* One file of pack `pack`: kept unless an earlier pack (or an earlier file of
++ * this one) already replaces that texture. */
++static int eng_mod_add(u64 key, const char* path, u32 pack)
++{
++    if (eng_mod_find(key)) return 0;
++    const u32 len = (u32)strlen(path) + 1u;
++    if (s_mods.pool_used + len > s_mods.pool_cap) {
++        u32 cap = s_mods.pool_cap ? s_mods.pool_cap * 2u : 65536u;
++        while (cap < s_mods.pool_used + len) cap *= 2u;
++        char* np = (char*)realloc(s_mods.pool, cap);
++        if (!np) return 0;
++        s_mods.pool = np; s_mods.pool_cap = cap;
++    }
++    if (s_mods.n == s_mods.cap) {
++        const u32 cap = s_mods.cap ? s_mods.cap * 2u : 256u;
++        eng_mod_entry* ne = (eng_mod_entry*)realloc(s_mods.e, cap * sizeof *ne);
++        if (!ne) return 0;
++        s_mods.e = ne; s_mods.cap = cap;
++    }
++    memcpy(s_mods.pool + s_mods.pool_used, path, len);
++    eng_mod_entry* m = &s_mods.e[s_mods.n++];
++    memset(m, 0, sizeof *m);
++    m->key = key; m->path = s_mods.pool_used; m->pack = (u16)pack;
++    s_mods.pool_used += len;
++    if (s_mods.n * 2u + 2u > s_mods.idx_size) eng_mod_index_rebuild();
++    else {
++        u32 p = (u32)(key ^ (key >> 32)) & (s_mods.idx_size - 1u);
++        while (s_mods.idx[p]) p = (p + 1) & (s_mods.idx_size - 1u);
++        s_mods.idx[p] = s_mods.n;
++    }
++    return 1;
++}
++
++/* Whether `path` is a folder. */
++static int eng_is_dir(const char* path)
++{
++#if defined(_WIN32)
++    struct _stat64 st;
++    return _stat64(path, &st) == 0 && (st.st_mode & _S_IFDIR);
++#else
++    struct stat st;
++    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
++#endif
++}
++
++static void eng_mod_scan(const char* dir, u32 pack, int depth, u32* files, u32* shadowed)
++{
++#if defined(_WIN32)
++    char pat[1024];
++    snprintf(pat, sizeof pat, "%s/*", dir);
++    struct __finddata64_t fd;
++    const intptr_t h = _findfirst64(pat, &fd);
++    if (h == -1) return;
++    do {
++        if (fd.name[0] == '.') continue;
++        char path[1024];
++        snprintf(path, sizeof path, "%s/%s", dir, fd.name);
++        if (fd.attrib & _A_SUBDIR) {
++            if (depth < 6) eng_mod_scan(path, pack, depth + 1, files, shadowed);
++            continue;
++        }
++        const u64 key = eng_mod_name_key(fd.name);
++        if (!key) continue;
++        if (eng_mod_add(key, path, pack)) (*files)++; else (*shadowed)++;
++    } while (_findnext64(h, &fd) == 0);
++    _findclose(h);
++#else
++    DIR* d = opendir(dir);
++    if (!d) return;
++    struct dirent* de;
++    while ((de = readdir(d)) != NULL) {
++        if (de->d_name[0] == '.') continue;
++        char path[1024];
++        snprintf(path, sizeof path, "%s/%s", dir, de->d_name);
++        struct stat st;
++        if (stat(path, &st) != 0) continue;
++        if (S_ISDIR(st.st_mode)) {
++            if (depth < 6) eng_mod_scan(path, pack, depth + 1, files, shadowed);
++            continue;
++        }
++        const u64 key = eng_mod_name_key(de->d_name);
++        if (!key) continue;
++        if (eng_mod_add(key, path, pack)) (*files)++; else (*shadowed)++;
++    }
++    closedir(d);
++#endif
++}
++
++#if defined(_WIN32)
++#include <direct.h>
++#define ENG_MKDIR(d) _mkdir(d)
++#else
++#define ENG_MKDIR(d) mkdir(d, 0755)
++#endif
++static void eng_mkdirs(const char* dir)
++{
++    char b[512];
++    snprintf(b, sizeof b, "%s", dir);
++    for (char* q = b + 1; *q; q++)
++        if (*q == '/' || *q == '\\') { const char c = *q; *q = 0; ENG_MKDIR(b); *q = c; }
++    ENG_MKDIR(b);
++}
++
++/* The newest modification time of a pack folder and the folders below it (a
++ * file added or replaced changes the folder it is in), for the hot reload. */
++static long long eng_mod_stamp(const char* dir, int depth)
++{
++#if defined(_WIN32)
++    struct _stat64 st;
++    if (_stat64(dir, &st) != 0) return 0;
++    long long t = (long long)st.st_mtime;
++    if (depth >= 6) return t;
++    char pat[1024];
++    snprintf(pat, sizeof pat, "%s/*", dir);
++    struct __finddata64_t fd;
++    const intptr_t h = _findfirst64(pat, &fd);
++    if (h == -1) return t;
++    do {
++        if (fd.name[0] == '.' || !(fd.attrib & _A_SUBDIR)) continue;
++        char sub[1024];
++        snprintf(sub, sizeof sub, "%s/%s", dir, fd.name);
++        const long long u = eng_mod_stamp(sub, depth + 1);
++        if (u > t) t = u;
++    } while (_findnext64(h, &fd) == 0);
++    _findclose(h);
++    return t;
++#else
++    struct stat st;
++    if (stat(dir, &st) != 0) return 0;
++    long long t = (long long)st.st_mtime;
++    if (depth >= 6) return t;
++    DIR* d = opendir(dir);
++    if (!d) return t;
++    struct dirent* de;
++    while ((de = readdir(d)) != NULL) {
++        if (de->d_name[0] == '.') continue;
++        char sub[1024];
++        snprintf(sub, sizeof sub, "%s/%s", dir, de->d_name);
++        if (!eng_is_dir(sub)) continue;
++        const long long u = eng_mod_stamp(sub, depth + 1);
++        if (u > t) t = u;
++    }
++    closedir(d);
++    return t;
++#endif
++}
++
++/* Read the knobs and index the packs, once (on the first upload). */
++static void eng_mods_init(void)
++{
++    if (s_mods.init) return;
++    s_mods.init = 1;
++    const char* dump = getenv("PS3_MODS_DUMP");
++    if (dump && *dump) {
++        if (!g.be->image_save) fprintf(stderr, "[mods] PS3_MODS_DUMP: this backend cannot write images; no dump\n");
++        else { snprintf(s_mods.dump_dir, sizeof s_mods.dump_dir, "%s", dump); eng_mkdirs(dump);
++               fprintf(stderr, "[mods] dumping colour textures to %s (<key>.png, textures.txt)\n", dump); }
++    }
++    const char* list = getenv("PS3_MODS");
++    if (!list || !*list) return;
++    if (!g.be->image_load) { fprintf(stderr, "[mods] PS3_MODS: this backend cannot read images; no texture packs\n"); return; }
++    const char* dir = getenv("PS3_MODS_DIR");
++    const char* q = list;
++    while (*q && s_mods.npacks < 16) {
++        while (*q == ',' || *q == ' ') q++;
++        const char* e = q;
++        while (*e && *e != ',') e++;
++        const char* t = e;
++        while (t > q && t[-1] == ' ') t--;
++        if (t > q) {
++            char name[160];
++            snprintf(name, sizeof name, "%.*s", (int)(t - q), q);
++            char path[600];
++            const int absolute = name[0] == '/' || name[0] == '\\' ||
++                                 (name[0] && name[1] == ':');   /* C:\..., C:/... */
++            if (absolute) snprintf(path, sizeof path, "%s", name);
++            else if (dir && *dir) snprintf(path, sizeof path, "%s/%s", dir, name);
++            else { fprintf(stderr, "[mods] pack \"%s\": PS3_MODS_DIR is not set; skipped\n", name); q = e; continue; }
++            if (!eng_is_dir(path)) {
++                fprintf(stderr, "[mods] pack \"%s\": no folder %s; skipped\n", name, path);
++            } else {
++                const u32 id = s_mods.npacks++;
++                snprintf(s_mods.pack[id], sizeof s_mods.pack[id], "%s", name);
++                snprintf(s_mods.root[id], sizeof s_mods.root[id], "%s", path);
++                s_mods.stamp[id] = eng_mod_stamp(path, 0);
++                u32 files = 0, shadowed = 0;
++                eng_mod_scan(path, id, 0, &files, &shadowed);
++                fprintf(stderr, "[mods] pack %u \"%s\": %u texture(s)%s", id + 1, name, files,
++                        shadowed ? "" : "\n");
++                if (shadowed) fprintf(stderr, ", %u left to an earlier pack\n", shadowed);
++            }
++        }
++        q = e;
++    }
++    /* On with any pack folder, even an empty one: files added while the game
++     * runs are picked up (eng_mods_reload). */
++    s_mods.on = s_mods.npacks > 0;
++    s_mods.last_check = clock();
++}
++
++/* Hot reload: every two seconds or so, a pack whose files changed since the
++ * last scan has every pack indexed again, so a pack filled while the game runs
++ * (tools/upscale_faces.py after a match) applies from the next texture the
++ * game loads. Textures already up keep what they were made with until the
++ * game loads them again. */
++static void eng_mods_reload(void)
++{
++    const clock_t now = clock();
++    if ((double)(now - s_mods.last_check) < 2.0 * CLOCKS_PER_SEC) return;
++    s_mods.last_check = now;
++    int changed = 0;
++    for (u32 i = 0; i < s_mods.npacks; i++) {
++        const long long t = eng_mod_stamp(s_mods.root[i], 0);
++        if (t != s_mods.stamp[i]) { s_mods.stamp[i] = t; changed = 1; }
++    }
++    if (!changed) return;
++    s_mods.n = 0;
++    s_mods.pool_used = 0;
++    if (s_mods.idx) memset(s_mods.idx, 0, s_mods.idx_size * sizeof *s_mods.idx);
++    u32 total = 0;
++    for (u32 i = 0; i < s_mods.npacks; i++) {
++        u32 files = 0, shadowed = 0;
++        eng_mod_scan(s_mods.root[i], i, 0, &files, &shadowed);
++        total += files;
++    }
++    fprintf(stderr, "[mods] packs changed on disk: %u texture(s) indexed again\n", total);
++}
++
++static int eng_mods_wanted(void)
++{
++    if (__builtin_expect(!s_mods.init, 0)) eng_mods_init();
++    if (s_mods.on) eng_mods_reload();
++    return s_mods.on || s_mods.dump_dir[0];
++}
++
++/* Halve an RGBA8 image (box filter; an odd edge repeats its last texel). */
++static void eng_rgba_half(const u8* src, u32 w, u32 h, u8* dst, u32 nw, u32 nh)
++{
++    for (u32 y = 0; y < nh; y++)
++        for (u32 x = 0; x < nw; x++) {
++            const u32 x0 = x * 2 < w ? x * 2 : w - 1, x1 = x * 2 + 1 < w ? x * 2 + 1 : x0;
++            const u32 y0 = y * 2 < h ? y * 2 : h - 1, y1 = y * 2 + 1 < h ? y * 2 + 1 : y0;
++            const u8* a = src + ((size_t)y0 * w + x0) * 4; const u8* b = src + ((size_t)y0 * w + x1) * 4;
++            const u8* c = src + ((size_t)y1 * w + x0) * 4; const u8* d = src + ((size_t)y1 * w + x1) * 4;
++            u8* o = dst + ((size_t)y * nw + x) * 4;
++            for (int k = 0; k < 4; k++) o[k] = (u8)((a[k] + b[k] + c[k] + d[k] + 2) >> 2);
++        }
++}
++
++/* The pack's replacement for `key` as a backend texture, or 0 (none, or it
++ * cannot be used: then the original is uploaded as always). */
++static u32 eng_texmod_apply(u64 key, u32 fmt, u32 w, u32 h, u32 nlv, u32 remap)
++{
++    eng_mod_entry* m = (eng_mod_entry*)eng_mod_find(key);
++    if (!m || m->bad) return 0;
++    const char* path = s_mods.pool + m->path;
++    u8* px = NULL; u32 pw = 0, ph = 0;
++    if (!g.be->image_load(g.be->user, path, &px, &pw, &ph) || !px || !pw || !ph) {
++        fprintf(stderr, "[mods] %s: cannot read the image; the original is used\n", path);
++        free(px); m->bad = 1; return 0;
++    }
++    if (pw > 8192u || ph > 8192u) {
++        fprintf(stderr, "[mods] %s is %ux%u: at most 8192x8192; the original is used\n", path, pw, ph);
++        free(px); m->bad = 1; return 0;
++    }
++    if ((fmt & 0x40u) && (pw != w || ph != h)) {
++        fprintf(stderr, "[mods] %s is %ux%u: the game reads this texture in texels, so it must stay %ux%u;"
++                        " the original is used\n", path, pw, ph, w, h);
++        free(px); m->bad = 1; return 0;
++    }
++    u32 mips = 1;
++    if (nlv > 1) { u32 big = pw > ph ? pw : ph; while (big > 1) { big >>= 1; mips++; } }
++    const u32 handle = g.be->texture_create(g.be->user, RSX_BE_FMT_R8G8B8A8, pw, ph, mips, 1, remap, fmt);
++    if (!handle) { free(px); return 0; }
++    g.be->texture_upload(g.be->user, handle, 0, 0, pw, ph, px, pw * 4u, ph);
++    u32 cw = pw, chh = ph;
++    for (u32 lvl = 1; lvl < mips; lvl++) {
++        const u32 nw = cw > 1 ? cw / 2 : 1, nh = chh > 1 ? chh / 2 : 1;
++        u8* half = (u8*)malloc((size_t)nw * nh * 4);
++        if (!half) break;
++        eng_rgba_half(px, cw, chh, half, nw, nh);
++        free(px); px = half; cw = nw; chh = nh;
++        g.be->texture_upload(g.be->user, handle, 0, lvl, cw, chh, px, cw * 4u, chh);
++    }
++    free(px);
++    s_mods.applied++;
++    if (!m->logged) {
++        m->logged = 1;
++        fprintf(stderr, "[mods] %016llx %ux%u fmt 0x%02X <- \"%s\" %s (%ux%u)\n", (unsigned long long)key,
++                w, h, fmt, s_mods.pack[m->pack], path, pw, ph);
++    }
++    return handle;
++}
++
++/* DXT blocks (BC1/2/3, host byte order as rsx_texture_decode leaves them) to
++ * RGBA8, for the dump. */
++static void eng_bc_color(const u8* b, u8 out[16][4], int punch)
++{
++    u8 pal[4][4];
++    const u32 c[2] = { (u32)b[0] | ((u32)b[1] << 8), (u32)b[2] | ((u32)b[3] << 8) };
++    for (int k = 0; k < 2; k++) {
++        pal[k][0] = (u8)(((c[k] >> 11) & 31u) * 255u / 31u);
++        pal[k][1] = (u8)(((c[k] >> 5) & 63u) * 255u / 63u);
++        pal[k][2] = (u8)((c[k] & 31u) * 255u / 31u);
++        pal[k][3] = 255;
++    }
++    for (int ch = 0; ch < 3; ch++) {
++        if (!punch || c[0] > c[1]) {
++            pal[2][ch] = (u8)((2 * pal[0][ch] + pal[1][ch] + 1) / 3);
++            pal[3][ch] = (u8)((pal[0][ch] + 2 * pal[1][ch] + 1) / 3);
++        } else {
++            pal[2][ch] = (u8)((pal[0][ch] + pal[1][ch] + 1) / 2);
++            pal[3][ch] = 0;
++        }
++    }
++    pal[2][3] = 255;
++    pal[3][3] = (!punch || c[0] > c[1]) ? 255 : 0;
++    const u32 idx = (u32)b[4] | ((u32)b[5] << 8) | ((u32)b[6] << 16) | ((u32)b[7] << 24);
++    for (int i = 0; i < 16; i++) memcpy(out[i], pal[(idx >> (2 * i)) & 3u], 4);
++}
++static void eng_bc_decode(const u8* blocks, u32 row_bytes, u32 w, u32 h, rsx_texfmt f, u8* rgba)
++{
++    const u32 bb = f == RSX_TEXFMT_BC1 ? 8u : 16u;
++    for (u32 by = 0; by * 4 < h; by++)
++        for (u32 bx = 0; bx * 4 < w; bx++) {
++            const u8* b = blocks + (size_t)by * row_bytes + (size_t)bx * bb;
++            u8 t[16][4];
++            eng_bc_color(f == RSX_TEXFMT_BC1 ? b : b + 8, t, f == RSX_TEXFMT_BC1);
++            if (f == RSX_TEXFMT_BC2) {
++                for (int i = 0; i < 16; i++) t[i][3] = (u8)(((b[i / 2] >> ((i & 1) * 4)) & 15u) * 17u);
++            } else if (f == RSX_TEXFMT_BC3) {
++                u8 a[8]; a[0] = b[0]; a[1] = b[1];
++                if (a[0] > a[1]) for (int k = 1; k < 7; k++) a[k + 1] = (u8)(((7 - k) * a[0] + k * a[1] + 3) / 7);
++                else { for (int k = 1; k < 5; k++) a[k + 1] = (u8)(((5 - k) * a[0] + k * a[1] + 2) / 5);
++                       a[6] = 0; a[7] = 255; }
++                u64 bits = 0;
++                for (int k = 0; k < 6; k++) bits |= (u64)b[2 + k] << (8 * k);
++                for (int i = 0; i < 16; i++) t[i][3] = a[(bits >> (3 * i)) & 7u];
++            }
++            for (u32 i = 0; i < 16; i++) {
++                const u32 x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
++                if (x < w && y < h) memcpy(rgba + ((size_t)y * w + x) * 4, t[i], 4);
++            }
++        }
++}
++
++/* PS3_MODS_DUMP: level 0 of the texture with this key, decoded (in
++ * g.tex_staging, laid out as `tl` says), as <dir>/<key>.png -- once a key. */
++static void eng_texmod_dump(u64 key, u64 key0, u32 location, u32 offset, u32 fmt, u32 w, u32 h,
++                            const rsx_tex_layout* tl)
++{
++    if (!s_mods.dump_dir[0] || !key) return;
++    if (s_mods.dumped_n * 2u + 2u > s_mods.dumped_size) {
++        if (s_mods.dumped_size >= (1u << 20)) return;          /* a million: enough */
++        const u32 size = s_mods.dumped_size ? s_mods.dumped_size * 2u : 4096u;
++        u64* nd = (u64*)calloc(size, sizeof *nd);
++        if (!nd) return;
++        for (u32 i = 0; i < s_mods.dumped_size; i++)
++            if (s_mods.dumped[i]) {
++                u32 p = (u32)(s_mods.dumped[i] ^ (s_mods.dumped[i] >> 32)) & (size - 1u);
++                while (nd[p]) p = (p + 1) & (size - 1u);
++                nd[p] = s_mods.dumped[i];
++            }
++        free(s_mods.dumped); s_mods.dumped = nd; s_mods.dumped_size = size;
++    }
++    u32 p = (u32)(key ^ (key >> 32)) & (s_mods.dumped_size - 1u);
++    for (; s_mods.dumped[p]; p = (p + 1) & (s_mods.dumped_size - 1u))
++        if (s_mods.dumped[p] == key) return;
++    s_mods.dumped[p] = key;
++    s_mods.dumped_n++;
++    char path[640];
++    snprintf(path, sizeof path, "%s/%016llx.png", s_mods.dump_dir, (unsigned long long)key);
++    int ok = 0;
++    if (tl->fmt == RSX_TEXFMT_R8G8B8A8) {
++        ok = g.be->image_save(g.be->user, path, g.tex_staging, w, h, tl->dst_row_bytes);
++    } else {
++        u8* rgba = (u8*)calloc((size_t)w * h, 4);
++        if (!rgba) return;
++        eng_bc_decode(g.tex_staging, tl->dst_row_bytes, w, h, tl->fmt, rgba);
++        ok = g.be->image_save(g.be->user, path, rgba, w, h, w * 4u);
++        free(rgba);
++    }
++    if (!ok) return;
++    static const char* const fname[] = { "R8", "R8G8", "RGBA8", "DXT1", "DXT3", "DXT5" };
++    snprintf(path, sizeof path, "%s/textures.txt", s_mods.dump_dir);
++    FILE* ix = fopen(path, "a");
++    if (ix) {
++        fprintf(ix, "%016llx %4ux%-4u %-5s fmt 0x%02X loc %u off 0x%08X frame %u\n", (unsigned long long)key,
++                w, h, (unsigned)tl->fmt < 6u ? fname[tl->fmt] : "?", fmt, location, offset, g.frames);
++        fclose(ix);
++    }
++    if (key0) {
++        snprintf(path, sizeof path, "%s/textures-level0.txt", s_mods.dump_dir);
++        if ((ix = fopen(path, "a"))) {
++            fprintf(ix, "%016llx %016llx\n", (unsigned long long)key, (unsigned long long)key0);
++            fclose(ix);
++        }
++    }
++}
++
+ /* Decode a guest texture out of guest memory and hand every face and level to
+  * the backend. Returns the backend handle, or 0. `into`, when nonzero, is an
+  * existing 2D texture of exactly this key to rewrite instead of creating one
+@@ -1573,6 +2107,42 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+     const u8* src = eng_guest_linear(location, offset, span);
+     if (!src) return 0;
+ 
++    /* Texture packs and their dump (PS3_MODS, PS3_MODS_DUMP), by content.
++     * Both unset, eng_mods_wanted is one load and a compare. With packs on,
++     * every upload makes a new texture: the one a replacement went into has
++     * its own size and format, and the next content may have none. */
++    u64 mod_key = 0, mod_key0 = 0;
++    if (!cube && eng_mods_wanted()) {
++        if (s_mods.on) into = 0;
++        const rsx_texfmt tf = lv[0].tl.fmt;
++        if (tf == RSX_TEXFMT_R8G8B8A8 || tf == RSX_TEXFMT_BC1 || tf == RSX_TEXFMT_BC2 || tf == RSX_TEXFMT_BC3) {
++            int readable = 0;
++            const u64 content = eng_texture_content_hash(location, offset, span, &readable);
++            if (readable) mod_key = eng_texmod_key(content, fmt, w, h);
++            /* Level 0 alone: the same image with or without its mips has
++             * one level-0 key, so one pack file covers both copies. */
++            if (readable && lv[0].tl.face_bytes && lv[0].offset + lv[0].tl.face_bytes <= span) {
++                int r0 = 1;
++                const u64 c0 = (lv[0].offset == 0 && lv[0].tl.face_bytes == span) ? content
++                    : eng_texture_content_hash(location, offset + lv[0].offset,
++                                               lv[0].tl.face_bytes, &r0);
++                if (r0) mod_key0 = eng_texmod_key_level0(c0, fmt, w, h);
++            }
++        }
++        if (mod_key && s_mods.on) {
++            u32 hnd = eng_texmod_apply(mod_key, fmt, w, h, nlv, remap);
++            if (!hnd && mod_key0) hnd = eng_texmod_apply(mod_key0, fmt, w, h, nlv, remap);
++            if (hnd) {
++                if (s_mods.dump_dir[0] && eng_staging_reserve(lv[0].tl.dst_row_bytes * lv[0].tl.rows)) {
++                    rsx_texture_decode(g.tex_staging, lv[0].tl.dst_row_bytes, src + lv[0].offset,
++                                       lv[0].w, lv[0].h, &lv[0].tl, rsx_texture_argb_is_rgba());
++                    eng_texmod_dump(mod_key, mod_key0, location, offset, fmt, w, h, &lv[0].tl);
++                }
++                return hnd;
++            }
++        }
++    }
++
+     const u32 handle = into ? into
+         : g.be->texture_create(g.be->user, eng_texfmt(lv[0].tl.fmt), w, h, nlv, faces, remap, fmt);
+     if (!handle) return 0;
+@@ -1588,6 +2158,8 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+             rsx_texture_decode(g.tex_staging, tl->dst_row_bytes,
+                                face + lv[m].offset, lv[m].w, lv[m].h, tl,
+                                rsx_texture_argb_is_rgba());
++            if (mod_key && f == 0 && m == 0)
++                eng_texmod_dump(mod_key, mod_key0, location, offset, fmt, w, h, tl);
+             g.be->texture_upload(g.be->user, handle, f, m, lv[m].w, lv[m].h,
+                                  g.tex_staging, tl->dst_row_bytes, tl->rows);
+         }
+@@ -1670,7 +2242,7 @@ static u32 eng_texture_slot(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
+                                   e->levels == levels) ? e->handle : 0u;
+                 const u32 fresh = eng_texture_upload(location, offset, fmt, w, h,
+                                                      levels, pitch, cube, remap, depth, into);
+-                if (fresh && !into) {
++                if (fresh && fresh != e->handle) {
+                     g.be->texture_release(g.be->user, e->handle);
+                     e->handle = fresh;
+                     e->levels = levels;
+@@ -1865,12 +2437,43 @@ static void eng_zdepth_wrote(u32 slot, const rsx_dsp_surface* sf)
      z->used_h = sf->clip_h ? sf->clip_h : g.height;
  }
  
@@ -7436,7 +8029,7 @@ index f8a97a62..0124c6e6 100644
      }
  }
  
-@@ -4183,6 +4230,11 @@ void rsx_draw_engine_method(u32 method, u32 arg)
+@@ -4183,6 +4786,11 @@ void rsx_draw_engine_method(u32 method, u32 arg)
       * (0xE9xx, 0xEBxx) encode the subchannel bits as part of the address;
       * preserve them with the wider mask. */
      u32 m = (method >= 0xE000u) ? (method & 0xFFFCu) : (method & 0x1FFCu);
@@ -8041,7 +8634,7 @@ index af381a95..a29fa9c7 100644
                            rsx_vp_input_analysis* analysis);
  
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index 6f325854..d836bf7b 100644
+index 6f325854..80b6ad21 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -63,6 +63,9 @@
@@ -8835,7 +9428,7 @@ index 6f325854..d836bf7b 100644
      VkRenderPassBeginInfo rbi = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
                                    .renderPass = rp, .framebuffer = fb,
                                    .renderArea = { { 0, 0 }, { w, h } } };
-@@ -4589,11 +4970,384 @@ static void vk_eng_draw(void* user, rsx_topology topology, const void* vertices,
+@@ -4589,11 +4970,405 @@ static void vk_eng_draw(void* user, rsx_topology topology, const void* vertices,
          pvkCmdDraw(s_vk.cmd, vertex_count, 1, 0, 0);
      }
      pvkCmdEndRenderPass(s_vk.cmd);
@@ -9218,10 +9811,31 @@ index 6f325854..d836bf7b 100644
 +    return cur;
 +}
 +
++/* Texture packs (PS3_MODS) and their dump: PNG through the stb_image and
++ * stb_image_write the codec libraries compile (cellPngDec.c, cellPngEnc.c). */
++extern unsigned char* stbi_load(const char* filename, int* x, int* y, int* comp, int req_comp);
++extern int stbi_write_png(const char* filename, int w, int h, int comp, const void* data, int stride);
++
++static int vk_eng_image_load(void* user, const char* path, u8** rgba, u32* w, u32* h)
++{
++    (void)user;
++    int x = 0, y = 0, n = 0;
++    unsigned char* px = stbi_load(path, &x, &y, &n, 4);
++    if (!px || x <= 0 || y <= 0) { free(px); return 0; }
++    *rgba = px; *w = (u32)x; *h = (u32)y;
++    return 1;
++}
++
++static int vk_eng_image_save(void* user, const char* path, const u8* rgba, u32 w, u32 h, u32 row_bytes)
++{
++    (void)user;
++    return stbi_write_png(path, (int)w, (int)h, 4, rgba, (int)row_bytes) != 0;
++}
++
  static const rsx_draw_backend s_vk_engine_backend = {
      .user                 = NULL,
      .init                 = vk_eng_init,
-@@ -4608,6 +5362,7 @@ static const rsx_draw_backend s_vk_engine_backend = {
+@@ -4608,6 +5383,7 @@ static const rsx_draw_backend s_vk_engine_backend = {
      .depth_target_create  = vk_eng_depth_target_create,
      .depth_target_release = vk_eng_depth_target_release,
      .depth_snapshot       = vk_eng_depth_snapshot,
@@ -9229,17 +9843,68 @@ index 6f325854..d836bf7b 100644
      .color_snapshot       = vk_eng_color_snapshot,
      .pipeline_create      = vk_eng_pipeline_create,
      .pipeline_release     = vk_eng_pipeline_release,
-@@ -4650,6 +5405,45 @@ static rsx_backend s_vulkan_backend = {
+@@ -4630,6 +5406,8 @@ static const rsx_draw_backend s_vk_engine_backend = {
+     .readback             = vk_eng_readback,
+     .depth_readback       = vk_eng_depth_readback,
+     .color_target_write   = vk_eng_color_target_write,
++    .image_load           = vk_eng_image_load,
++    .image_save           = vk_eng_image_save,
+     /* Every draw and every upload submits and waits, so an upload runs after
+      * each earlier draw that sampled the old bytes has completed. */
+     .texture_upload_ordered = 1,
+@@ -4650,6 +5428,87 @@ static rsx_backend s_vulkan_backend = {
  /* ---------------------------------------------------------------------------
   * Public entry points
   * -------------------------------------------------------------------------*/
 +/* PS3_RES_SCALE, read once; makes the display image at the scaled size. */
++/* PS3_RES_SCALE=auto: the largest quarter step whose picture still fits the
++ * pixels it is shown in -- the monitor in fullscreen, the window's client area
++ * otherwise (as the macOS build's res_scale_auto), so a 1440p screen gets 2
++ * (1:1) rather than a soft 2.5 and a 1080p one 1.5. 1 without a window. */
++static float vk_rs_auto(void)
++{
++    u32 w = 0, h = 0;
++    const char* where = "no window";
++#ifdef _WIN32
++    if (s_vk.window) {
++        const int full = vk_env_on("PS3RECOMP_FULLSCREEN") || vk_env_on("PS3RECOMP_VK_FULLSCREEN");
++        if (full) {
++            MONITORINFO mi = { .cbSize = sizeof mi };
++            if (GetMonitorInfoA(MonitorFromWindow(s_vk.window, MONITOR_DEFAULTTOPRIMARY), &mi)) {
++                w = (u32)(mi.rcMonitor.right - mi.rcMonitor.left);
++                h = (u32)(mi.rcMonitor.bottom - mi.rcMonitor.top);
++                where = "the monitor";
++            }
++        } else {
++            RECT r;
++            if (GetClientRect(s_vk.window, &r)) {
++                w = (u32)(r.right - r.left);
++                h = (u32)(r.bottom - r.top);
++                where = "the window";
++            }
++        }
++    }
++#endif
++    float k = 1.0f;
++    if (w && h && s_vk.width && s_vk.height) {
++        const float kx = (float)w / (float)s_vk.width, ky = (float)h / (float)s_vk.height;
++        k = (float)(int)((kx < ky ? kx : ky) * 4.0f) / 4.0f;      /* the step that still fits */
++    }
++    if (k < 1.0f) k = 1.0f;
++    if (k > 4.0f) k = 4.0f;
++    /* The name is its own string: a launcher finds "PS3_RES_SCALE=auto" in
++     * the executable to know the build has it. */
++    VK_LOG("%s: %s, %ux%u pixels -> %gx\n", "PS3_RES_SCALE=auto", where, w, h, (double)k);
++    return k;
++}
++
 +static void vk_rs_init(void)
 +{
 +    const char* e = getenv("PS3_RES_SCALE");
 +    float k = 1.0f;
 +    if (e && *e) {
-+        if (!strcmp(e, "720p")) k = 1.0f;
++        if (!strcmp(e, "auto") || !strcmp(e, "AUTO") || !strcmp(e, "Auto")) k = vk_rs_auto();
++        else if (!strcmp(e, "720p")) k = 1.0f;
 +        else if (!strcmp(e, "1080p")) k = 1.5f;
 +        else if (!strcmp(e, "1440p") || !strcmp(e, "2k") || !strcmp(e, "2.5k")) k = 2.0f;
 +        else if (!strcmp(e, "4k") || !strcmp(e, "4K") || !strcmp(e, "2160p")) k = 3.0f;
@@ -9275,7 +9940,7 @@ index 6f325854..d836bf7b 100644
  static int vk_init_all(u32 width, u32 height, const char* title)
  {
      pthread_mutex_init(&s_vk.queue_mu, NULL);
-@@ -4729,6 +5523,13 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -4729,6 +5588,13 @@ static int vk_init_all(u32 width, u32 height, const char* title)
       * have their own); without it every target takes target A's. */
      want.independentBlend = have.independentBlend;
      s_vk.indep_blend_ok = have.independentBlend ? 1 : 0;
@@ -9289,7 +9954,7 @@ index 6f325854..d836bf7b 100644
      VkDeviceCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
                                 .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci,
                                 .enabledExtensionCount = s_vk.windowed ? 1u : 0u,
-@@ -4773,6 +5574,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -4773,6 +5639,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
                          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, s_vk.depth_aspect)) return -1;
      if (vk_create_host_buffer(&s_vk.readback, (VkDeviceSize)s_vk.width * s_vk.height * 4u,
                                VK_BUFFER_USAGE_TRANSFER_DST_BIT)) return -1;
@@ -9297,7 +9962,7 @@ index 6f325854..d836bf7b 100644
      if (vk_create_render_pass()) return -1;
      if (vk_create_pipeline_objects()) return -1;
      if (vk_guest_init()) {
-@@ -4885,6 +5687,7 @@ void rsx_vulkan_backend_shutdown(void)
+@@ -4885,6 +5752,7 @@ void rsx_vulkan_backend_shutdown(void)
          vk_destroy_image(&s_vk.dummy);
          vk_destroy_image(&s_vk.depth);
          vk_destroy_image(&s_vk.color);

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ask, open } from "@tauri-apps/plugin-dialog";
-import { CONSOLE_LANGS, Key, Lang, lang, setLang, t, translateDom } from "./i18n";
+import { CONSOLE_LANGS, Key, Lang, lang, setLang, setPlatform, t, translateDom } from "./i18n";
 import { initControls, renderControls, showControls } from "./controls";
 import { PICK_IDS, RebuildProgress } from "./progress";
 import { initSaves, refresh as refreshSaves, render as renderSaves } from "./saves";
@@ -889,9 +889,10 @@ function renderHome() {
   play.disabled = !gameRunning && (rebuildRunning || !status.hostSupported || !b?.ok || status.otherGameRunning || !!block);
   show($("run-state"), gameRunning || status.otherGameRunning);
   $("run-state-text").textContent = t(gameRunning ? "home.running" : "home.otherRunning");
-  show($("make-shortcut"), !!status.appBundle && status.os === "macos" && !!b?.ok);
+  show($("make-shortcut"), (status.os === "windows" || (!!status.appBundle && status.os === "macos")) && !!b?.ok);
   show($("home-unsupported"), !status.hostSupported);
   document.body.classList.toggle("os-windows", status.os === "windows");
+  if (setPlatform(status.os)) translateDom();
   renderSteam();
   renderStatusList();
   renderReport();
@@ -1119,7 +1120,7 @@ async function refreshSteam() {
 }
 
 function renderSteam() {
-  const ok = !!steam?.available && steam.installed && status?.os === "macos" && !!status?.builds?.ok;
+  const ok = !!steam?.available && steam.installed && (status?.os === "macos" || status?.os === "windows") && !!status?.builds?.ok;
   const add = $<HTMLButtonElement>("steam-add");
   const remove = $<HTMLButtonElement>("steam-remove");
   show(add, ok && steam!.added < steam!.users);
@@ -1378,7 +1379,7 @@ let cltWait = 0;
 /** The card shows on macOS while nothing is built, or while an install runs or
  * has just ended. */
 function installCard(): boolean {
-  if (!status || !status.hostSupported || status.os !== "macos") return false;
+  if (!status || !status.hostSupported || (status.os !== "macos" && status.os !== "windows")) return false;
   return !status.builds?.ok || (progress.kind === "install" && (rebuildRunning || installOutcome !== ""));
 }
 
@@ -1473,6 +1474,11 @@ async function pickInput(k: string) {
   renderInstall();
 }
 
+/** What the build still needs, as a command (macOS) or a list (Windows). */
+function depsCmd(missing: string[]): string {
+  return status?.os === "windows" ? missing.join(", ") : `brew install ${missing.join(" ")}`;
+}
+
 /** Wait for Apple's Command Line Tools installer: true once they are there. */
 function waitForClt(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -1530,12 +1536,12 @@ async function installGame() {
     // the build tools from Homebrew, only with the player's yes
     if (p.brewMissing.length) {
       if (!p.brew) {
-        msg.textContent = t("inst.noBrew", { cmd: `brew install ${p.brewMissing.join(" ")}` });
+        msg.textContent = t("inst.noBrew", { cmd: depsCmd(p.brewMissing) });
         return;
       }
-      const yes = await ask(t("inst.askBrew", { cmd: `brew install ${p.brewMissing.join(" ")}` }), { title: t("inst.title"), kind: "info", okLabel: t("prereq.brewInstall"), cancelLabel: t("install.cancel") });
+      const yes = await ask(t("inst.askBrew", { cmd: depsCmd(p.brewMissing) }), { title: t("inst.title"), kind: "info", okLabel: t("prereq.brewInstall"), cancelLabel: t("install.cancel") });
       if (!yes) {
-        msg.textContent = t("inst.brewNeeded", { cmd: `brew install ${p.brewMissing.join(" ")}` });
+        msg.textContent = t("inst.brewNeeded", { cmd: depsCmd(p.brewMissing) });
         return;
       }
       msg.textContent = t("inst.brewRunning");
@@ -1554,7 +1560,7 @@ async function installGame() {
     rebuildRunning = true;
   } catch (e) {
     const err = String(e);
-    msg.textContent = err === "clt" ? t("inst.clt") : err === "brew" ? t("inst.brewNeeded", { cmd: "brew install cmake ninja sdl2 python@3.12" }) : err.startsWith("disk:") ? t("inst.diskLow", { free: err.slice(5), gb: installFacts?.needGb ?? 10 }) : err;
+    msg.textContent = err === "clt" ? t("inst.clt") : err === "brew" ? t("inst.brewNeeded", { cmd: depsCmd(installFacts?.brewMissing?.length ? installFacts.brewMissing : status?.os === "windows" ? ["git", "cmake", "ninja", "python 3.12", "llvm", "visual studio build tools", "vcpkg"] : ["cmake", "ninja", "sdl2", "python@3.12"]) }) : err.startsWith("disk:") ? t("inst.diskLow", { free: err.slice(5), gb: installFacts?.needGb ?? 10 }) : err;
   } finally {
     installBusy = false;
     renderProgress();
@@ -1745,7 +1751,7 @@ async function installClt() {
 $("prereq-fix").addEventListener("click", installClt);
 $("prereq-brew").addEventListener("click", async () => {
   if (!prereqs) return;
-  const cmd = `brew install ${prereqs.brewMissing.join(" ")}`;
+  const cmd = depsCmd(prereqs.brewMissing);
   if (!(await ask(t("inst.askBrew", { cmd }), { title: t("prereq.brewInstall"), kind: "info" }))) return;
   show($("setup-cancel"), true);
   await brewInstall();

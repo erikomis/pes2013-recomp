@@ -69,7 +69,7 @@ updated when the project status, supported game version or target platforms chan
 | Closing the window ends the game | ✅ since 2026-11-06 (it used to keep running with no window) |
 | Master League, Become a Legend, saving a career | ✅ create, save, load and play matches to the end (macOS, headless, 2026-11-15); 🧪 a whole season not yet |
 | Online, trophies | ❓ offline only, not tested |
-| Windows x64 (Vulkan) | 🧪 menus, training and matches at 60 fps, internal resolution up to 4K, SMAA and CAS sharpening (2026-11-27). No texture packs yet (HD pitch, 2026 faces and kits) and no launcher. [Windows build and run guide](docs/WINDOWS.md) |
+| Windows x64 (Vulkan) | 🧪 menus, training and matches at 60 fps, internal resolution up to 4K, SMAA and CAS sharpening (2026-11-27). Texture packs and HD faces (2026-11-28); no launcher yet. [Windows build and run guide](docs/WINDOWS.md) |
 | Linux | ⏳ not planned yet |
 
 Details and next steps in [ROADMAP.md](ROADMAP.md).

@@ -587,10 +587,11 @@ mod tests {
         // without the trigger the pass capture stays off: it would run from the first frame
         let plain: BTreeMap<_, _> = super::env(Path::new("/r/x"), false).into_iter().collect();
         assert!(!plain.contains_key("RSX_ENGINE_PASS_DUMP") && !plain.contains_key("RSX_ENGINE_PASS_DUMP_TRIGGER"));
-        assert_eq!(plain["PS3RECOMP_METAL_FRAME_DUMP"], "/r/x/frame.ppm");
-        assert_eq!(env["RSX_ENGINE_PASS_DUMP_TRIGGER"], "/r/x/.dump-now");
-        assert_eq!(env["RSX_ENGINE_PASS_DUMP"], "/r/x/passes");
-        assert_eq!(env["PS3RECOMP_METAL_FRAME_DUMP"], "/r/x/frame.ppm");
+        let at = |f: &str| Path::new("/r/x").join(f).to_string_lossy().into_owned();
+        assert_eq!(plain["PS3RECOMP_METAL_FRAME_DUMP"], at("frame.ppm"));
+        assert_eq!(env["RSX_ENGINE_PASS_DUMP_TRIGGER"], at(".dump-now"));
+        assert_eq!(env["RSX_ENGINE_PASS_DUMP"], at("passes"));
+        assert_eq!(env["PS3RECOMP_METAL_FRAME_DUMP"], at("frame.ppm"));
         assert_eq!(env["PS3RECOMP_METAL_FPS"], "1");
         assert_eq!(env["LV2_ERRDBG"], "1");
     }

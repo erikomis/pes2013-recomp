@@ -200,7 +200,8 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 - [x] Windows: internal resolution (`PS3_RES_SCALE`), 16x anisotropic, SMAA, CAS sharpening, vibrance and contrast on Vulkan (2026-11-27).
 - [ ] Windows: a whole match, a long session and the controllers checked.
 - [ ] Windows: broken kits with `VK_DRAW_BATCH_ASYNC`/`PES_SPLIT_PRESENT` (off by default; cause open).
-- [ ] Windows: what is still Metal-only (texture packs, FXAA, colour LUT, grain, MetalFX, on-screen keyboard, audio device choice) and the launcher.
+- [x] Windows: texture packs (`PS3_MODS`, the dump, re-read while the game runs) and HD faces through Real-ESRGAN (2026-11-28).
+- [ ] Windows: what is still Metal-only (FXAA, colour LUT, grain, MetalFX, on-screen keyboard, audio device choice) and the launcher.
 - [ ] Linux.
 
 ---

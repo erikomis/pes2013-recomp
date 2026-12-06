@@ -72,10 +72,13 @@ it as `VAR=value`, like `tools/run.sh`:
 | `PS3RECOMP_VK_FULLSCREEN=1` | Full screen |
 | `PS3RECOMP_VK_DEVICE=<n>` | Which GPU, when there is more than one |
 | `PS3RECOMP_VK_FPS=1`, `RSX_PACE_LOG=5` | Frame rate; frame pacing every 5 s |
-| `PS3_RES_SCALE=1080p\|1440p\|4k` (or `1`..`4`) | Internal resolution: every render target that many times the PS3's 720p, supersampled to the window (default `1`) |
+| `PS3_RES_SCALE=1080p\|1440p\|4k` (or `1`..`4`) | Internal resolution: every render target that many times the PS3's 720p, supersampled to the window (default `1`). `auto`: the largest quarter step that fits the monitor (fullscreen) or the window, e.g. 2 on a 2560x1440 monitor |
 | `PS3_ANISO=16` | Anisotropic filtering where the game uses mipmaps (default `16`; `0` = the game's own) |
 | `PS3_AA=smaa` | SMAA 1x on the frame, at the internal resolution |
 | `PS3_SHARPEN=0..1`, `PS3_VIBRANCE=-1..1`, `PS3_CONTRAST=0.5..1.5` | AMD CAS sharpening, vibrance, contrast (one pass) |
+| `PS3_MODS=<pack>,<pack>` | Texture packs in use: folders of `<key>.png` in `mods\` (`PS3_MODS_DIR`), the first wins when two replace the same texture |
+| `PS3_MODS_DUMP=<dir>` | Writes every colour texture the game loads, once, as `<key>.png` (the name a pack uses) and a line in `textures.txt` |
+| `PES_ESRGAN=<realesrgan-ncnn-vulkan.exe>` | HD faces: the dump, the `faces-hd` pack and the watcher that fills it (see below) |
 | `PS3_VSYNC=1` | Wait for the display (FIFO); default is MAILBOX, which never blocks and does not tear |
 | `VK_DRAW_BATCH=0` | One submit and wait per draw, as before (default `1`; without it, about half the frame rate) |
 | `VK_DRAW_BATCH_ASYNC=1`, `PES_SPLIT_PRESENT=1` | Batches and presents that do not wait for the GPU. Off by default: with them on, players' kits broke in about half the matches at 4K internal |
@@ -102,11 +105,10 @@ Closing the window ends the game, after a save in progress finishes.
   park instead of spinning, the DualSense match effects, the save-busy count the
   quit path waits on, and the rest of the macOS patch where it is not Metal.
 - **Metal-only features are not there yet:** MetalFX, FXAA, the colour LUT
-  and grain, texture packs
-  (`PS3_MODS`: the HD pitch, the 2026 faces and kits), the native on-screen
-  keyboard prompt and the audio device choice. The Vulkan backend would need
+  and grain, the native on-screen keyboard prompt and the audio device choice. The Vulkan backend would need
   each of them.
-- **The launcher** (`launcher/`) is macOS-only for now.
+- **The launcher** (`launcher/`) runs on Windows too: see
+  [launcher/README.md](../launcher/README.md), "Windows".
 
 ## What has been checked (2026-11-27, Ryzen 5 5600, RTX 4070 Ti SUPER)
 
@@ -152,6 +154,28 @@ Closing the window ends the game, after a save in progress finishes.
   still open.
 - SMAA and CAS (`PS3_AA=smaa PS3_SHARPEN=0.3`), drawn with the engine
   backend's own pipelines: 57-60 fps at 1x and at 4K internal, edges smoothed.
+
+## HD faces
+
+A player's face is one 256x512 DXT1 texture (face, ears, teeth), which is what
+makes faces soft in close-ups at a raised internal resolution. With
+`PES_ESRGAN` pointing at `realesrgan-ncnn-vulkan.exe` (Real-ESRGAN, from
+https://github.com/xinntao/Real-ESRGAN/releases, runs on the GPU), `run.ps1`
+turns on the texture dump and a `faces-hd` pack, and
+`tools\windows\faces_hd_watch.ps1` runs `tools\upscale_faces.py` every minute
+while the game runs and once after it closes. Each face the dump caught is
+enlarged 4x (1024x2048) and mixed with 25% of a plain enlargement, which keeps
+some skin texture the network smooths away. The game re-reads a pack when its
+files change, so a face is HD from the next time the game loads it: the next
+match, or the same teams again through "Back to team selection".
+
+- Checked: 116 faces over four matches, about 2 MB each; 24 of them replaced
+  in one walk-out, mapped correctly in the tunnel and in close-ups.
+- Coverage grows with play: a player's face is enlarged after his first match.
+- The minute after a new team loads, Real-ESRGAN shares the GPU with the game
+  and the walk-out can drop below 30 fps; in play nothing new is loaded and
+  nothing runs.
+- It needs Python 3 with Pillow.
 
 ## Temporal upscalers (DLSS, FSR 3/4) and frame generation
 

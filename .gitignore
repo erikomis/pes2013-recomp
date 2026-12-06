@@ -34,3 +34,6 @@ gamedata/
 launcher/stage/
 # This machine's settings for the Windows scripts
 tools/windows/local.ps1
+# Texture packs (PS3_MODS_DIR) and texture dumps
+mods/
+texture-dump/

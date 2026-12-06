@@ -69,7 +69,7 @@ atualizado quando mudar o estado do projeto, a versão do jogo suportada ou as p
 | Fechar a janela encerra o jogo | ✅ desde 2026-11-06 (antes continuava rodando sem janela) |
 | Master League, Rumo ao Estrelato, salvar uma carreira | ✅ criar, salvar, carregar e jogar partidas até o fim (macOS, sem janela, 15/11/2026); 🧪 uma temporada inteira ainda não |
 | Online, troféus | ❓ só offline, não testado |
-| Windows x64 (Vulkan) | 🧪 menus, treino e partidas a 60 fps, resolução interna até 4K, SMAA e nitidez CAS (27/11/2026). Ainda sem pacotes de texturas (gramado HD, rostos e uniformes 2026) e sem o launcher. [Guia para compilar e rodar no Windows](docs/WINDOWS.pt-BR.md) |
+| Windows x64 (Vulkan) | 🧪 menus, treino e partidas a 60 fps, resolução interna até 4K, SMAA e nitidez CAS (27/11/2026). Pacotes de texturas e rostos em HD (28/11/2026); ainda sem o launcher. [Guia para compilar e rodar no Windows](docs/WINDOWS.pt-BR.md) |
 | Linux | ⏳ ainda sem plano |
 
 Detalhes e próximos passos em [ROADMAP.pt-BR.md](ROADMAP.pt-BR.md). A lista de

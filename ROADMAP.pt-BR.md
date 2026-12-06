@@ -202,7 +202,8 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
 - [x] Windows: resolução interna (`PS3_RES_SCALE`), anisotrópico 16x, SMAA, nitidez CAS, vibrância e contraste no Vulkan (27/11/2026).
 - [ ] Windows: uma partida inteira, uma sessão longa e os controles verificados.
 - [ ] Windows: uniformes quebrados com `VK_DRAW_BATCH_ASYNC`/`PES_SPLIT_PRESENT` (desligados por padrão; causa em aberto).
-- [ ] Windows: o que ainda é só do Metal (pacotes de texturas, FXAA, LUT de cor, grão, MetalFX, teclado virtual, escolha do dispositivo de áudio) e o launcher.
+- [x] Windows: pacotes de texturas (`PS3_MODS`, o dump, relidos com o jogo aberto) e rostos em HD pelo Real-ESRGAN (28/11/2026).
+- [ ] Windows: o que ainda é só do Metal (FXAA, LUT de cor, grão, MetalFX, teclado virtual, escolha do dispositivo de áudio) e o launcher.
 - [ ] Linux.
 
 ---
