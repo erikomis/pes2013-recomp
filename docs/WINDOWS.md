@@ -72,7 +72,7 @@ it as `VAR=value`, like `tools/run.sh`:
 | `PS3RECOMP_VK_FULLSCREEN=1` | Full screen |
 | `PS3RECOMP_VK_DEVICE=<n>` | Which GPU, when there is more than one |
 | `PS3RECOMP_VK_FPS=1`, `RSX_PACE_LOG=5` | Frame rate; frame pacing every 5 s |
-| `PS3_RES_SCALE=1080p\|1440p\|4k` (or `1`..`4`) | Internal resolution: every render target that many times the PS3's 720p, supersampled to the window (default `1`) |
+| `PS3_RES_SCALE=1080p\|1440p\|4k` (or `1`..`4`) | Internal resolution: every render target that many times the PS3's 720p, supersampled to the window (default `1`). `auto`: the largest quarter step that fits the monitor (fullscreen) or the window, e.g. 2 on a 2560x1440 monitor |
 | `PS3_ANISO=16` | Anisotropic filtering where the game uses mipmaps (default `16`; `0` = the game's own) |
 | `PS3_AA=smaa` | SMAA 1x on the frame, at the internal resolution |
 | `PS3_SHARPEN=0..1`, `PS3_VIBRANCE=-1..1`, `PS3_CONTRAST=0.5..1.5` | AMD CAS sharpening, vibrance, contrast (one pass) |
@@ -107,7 +107,8 @@ Closing the window ends the game, after a save in progress finishes.
 - **Metal-only features are not there yet:** MetalFX, FXAA, the colour LUT
   and grain, the native on-screen keyboard prompt and the audio device choice. The Vulkan backend would need
   each of them.
-- **The launcher** (`launcher/`) is macOS-only for now.
+- **The launcher** (`launcher/`) runs on Windows too: see
+  [launcher/README.md](../launcher/README.md), "Windows".
 
 ## What has been checked (2026-11-27, Ryzen 5 5600, RTX 4070 Ti SUPER)
 

@@ -72,7 +72,7 @@ depois, como `VAR=valor`, igual ao `tools/run.sh`:
 | `PS3RECOMP_VK_FULLSCREEN=1` | Tela cheia |
 | `PS3RECOMP_VK_DEVICE=<n>` | Qual GPU, quando há mais de uma |
 | `PS3RECOMP_VK_FPS=1`, `RSX_PACE_LOG=5` | Taxa de quadros; ritmo dos quadros a cada 5 s |
-| `PS3_RES_SCALE=1080p\|1440p\|4k` (ou `1`..`4`) | Resolução interna: cada alvo de renderização esse tanto de vezes os 720p do PS3, reduzido para a janela (supersampling; padrão `1`) |
+| `PS3_RES_SCALE=1080p\|1440p\|4k` (ou `1`..`4`) | Resolução interna: cada alvo de renderização esse tanto de vezes os 720p do PS3, reduzido para a janela (supersampling; padrão `1`). `auto`: o maior passo de 0,25 que cabe no monitor (tela cheia) ou na janela, p. ex. 2 num monitor 2560x1440 |
 | `PS3_ANISO=16` | Filtro anisotrópico onde o jogo usa mipmaps (padrão `16`; `0` = o do jogo) |
 | `PS3_AA=smaa` | SMAA 1x no quadro, na resolução interna |
 | `PS3_SHARPEN=0..1`, `PS3_VIBRANCE=-1..1`, `PS3_CONTRAST=0.5..1.5` | Nitidez AMD CAS, vibrância, contraste (um passe só) |
@@ -109,7 +109,8 @@ depois de terminar um save em andamento.
 - **O que é só do Metal ainda não existe aqui:** MetalFX, FXAA, a LUT de cor e
   o grão, o teclado virtual nativo e a escolha do dispositivo de áudio. O backend Vulkan precisaria
   de cada um deles.
-- **O launcher** (`launcher/`) por enquanto é só macOS.
+- **O launcher** (`launcher/`) também roda no Windows: veja
+  [launcher/README.md](../launcher/README.md), "Windows".
 
 ## O que foi verificado (27/11/2026, Ryzen 5 5600, RTX 4070 Ti SUPER)
 

@@ -755,7 +755,11 @@ fn game_running() -> bool {
 /// sources are.
 fn own_resources() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let exe = exe.canonicalize().unwrap_or(exe);
+    let exe = crate::canon(&exe).unwrap_or(exe);
+    // Windows: Tauri's resources sit beside the executable
+    if cfg!(windows) {
+        return Some(exe.parent()?.to_path_buf());
+    }
     Some(exe.parent()?.parent()?.join("Resources"))
 }
 
@@ -774,8 +778,8 @@ pub fn prepare_main(a: &PrepareArgs) -> i32 {
 pub fn run_prepare(a: &PrepareArgs) -> Exit {
     let mut rep = Reporter::default();
     rep.say(0.0, "Checking your copy of the game");
-    if !cfg!(target_os = "macos") || !host_supported() {
-        rep.fail("This port builds and runs on a Mac (Apple silicon) only.");
+    if !(cfg!(target_os = "macos") || cfg!(windows)) || !host_supported() {
+        rep.fail("This port builds and runs on a Mac (Apple silicon) and on Windows x64 only.");
         return Exit::NeedsPlayer;
     }
     for name in &a.unfilled {
@@ -828,7 +832,9 @@ pub fn run_prepare(a: &PrepareArgs) -> Exit {
     }
 
     // Apple's Command Line Tools: their installer needs the player
-    rep.say(0.01, "Checking Apple's Command Line Tools");
+    if !cfg!(windows) {
+        rep.say(0.01, "Checking Apple's Command Line Tools");
+    }
     if !clt_installed() {
         let opened = open_clt_installer().is_ok();
         rep.fail(if opened {
@@ -840,7 +846,17 @@ pub fn run_prepare(a: &PrepareArgs) -> Exit {
     }
     // Homebrew's formulas: installed only with the player's yes (the window asks)
     rep.say(0.02, "Checking the build tools");
-    let missing = install::brew_missing(&brew_prefix());
+    if cfg!(windows) {
+        let missing = win::deps_missing(Some(&install_layout().port()));
+        if !missing.is_empty() {
+            rep.fail(&format!(
+                "The build needs {}: run tools\\windows\\install_deps.ps1 (or Install the game in the PES 2013 Launcher window, which offers it), then set the game up again.",
+                missing.join(", ")
+            ));
+            return Exit::NeedsPlayer;
+        }
+    }
+    let missing = if cfg!(windows) { Vec::new() } else { install::brew_missing(&brew_prefix()) };
     if !missing.is_empty() {
         let cmd = format!("brew install {}", missing.join(" "));
         rep.fail(&if find_brew().is_some() {
@@ -1033,7 +1049,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("pes-prep-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
-        d.canonicalize().unwrap()
+        crate::canon(&d).unwrap()
     }
 
     fn args(v: &[&str]) -> Vec<String> {

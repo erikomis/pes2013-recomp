@@ -8634,7 +8634,7 @@ index af381a95..a29fa9c7 100644
                            rsx_vp_input_analysis* analysis);
  
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index 6f325854..110d549f 100644
+index 6f325854..80b6ad21 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -63,6 +63,9 @@
@@ -9852,17 +9852,59 @@ index 6f325854..110d549f 100644
      /* Every draw and every upload submits and waits, so an upload runs after
       * each earlier draw that sampled the old bytes has completed. */
      .texture_upload_ordered = 1,
-@@ -4650,6 +5428,45 @@ static rsx_backend s_vulkan_backend = {
+@@ -4650,6 +5428,87 @@ static rsx_backend s_vulkan_backend = {
  /* ---------------------------------------------------------------------------
   * Public entry points
   * -------------------------------------------------------------------------*/
 +/* PS3_RES_SCALE, read once; makes the display image at the scaled size. */
++/* PS3_RES_SCALE=auto: the largest quarter step whose picture still fits the
++ * pixels it is shown in -- the monitor in fullscreen, the window's client area
++ * otherwise (as the macOS build's res_scale_auto), so a 1440p screen gets 2
++ * (1:1) rather than a soft 2.5 and a 1080p one 1.5. 1 without a window. */
++static float vk_rs_auto(void)
++{
++    u32 w = 0, h = 0;
++    const char* where = "no window";
++#ifdef _WIN32
++    if (s_vk.window) {
++        const int full = vk_env_on("PS3RECOMP_FULLSCREEN") || vk_env_on("PS3RECOMP_VK_FULLSCREEN");
++        if (full) {
++            MONITORINFO mi = { .cbSize = sizeof mi };
++            if (GetMonitorInfoA(MonitorFromWindow(s_vk.window, MONITOR_DEFAULTTOPRIMARY), &mi)) {
++                w = (u32)(mi.rcMonitor.right - mi.rcMonitor.left);
++                h = (u32)(mi.rcMonitor.bottom - mi.rcMonitor.top);
++                where = "the monitor";
++            }
++        } else {
++            RECT r;
++            if (GetClientRect(s_vk.window, &r)) {
++                w = (u32)(r.right - r.left);
++                h = (u32)(r.bottom - r.top);
++                where = "the window";
++            }
++        }
++    }
++#endif
++    float k = 1.0f;
++    if (w && h && s_vk.width && s_vk.height) {
++        const float kx = (float)w / (float)s_vk.width, ky = (float)h / (float)s_vk.height;
++        k = (float)(int)((kx < ky ? kx : ky) * 4.0f) / 4.0f;      /* the step that still fits */
++    }
++    if (k < 1.0f) k = 1.0f;
++    if (k > 4.0f) k = 4.0f;
++    /* The name is its own string: a launcher finds "PS3_RES_SCALE=auto" in
++     * the executable to know the build has it. */
++    VK_LOG("%s: %s, %ux%u pixels -> %gx\n", "PS3_RES_SCALE=auto", where, w, h, (double)k);
++    return k;
++}
++
 +static void vk_rs_init(void)
 +{
 +    const char* e = getenv("PS3_RES_SCALE");
 +    float k = 1.0f;
 +    if (e && *e) {
-+        if (!strcmp(e, "720p")) k = 1.0f;
++        if (!strcmp(e, "auto") || !strcmp(e, "AUTO") || !strcmp(e, "Auto")) k = vk_rs_auto();
++        else if (!strcmp(e, "720p")) k = 1.0f;
 +        else if (!strcmp(e, "1080p")) k = 1.5f;
 +        else if (!strcmp(e, "1440p") || !strcmp(e, "2k") || !strcmp(e, "2.5k")) k = 2.0f;
 +        else if (!strcmp(e, "4k") || !strcmp(e, "4K") || !strcmp(e, "2160p")) k = 3.0f;
@@ -9898,7 +9940,7 @@ index 6f325854..110d549f 100644
  static int vk_init_all(u32 width, u32 height, const char* title)
  {
      pthread_mutex_init(&s_vk.queue_mu, NULL);
-@@ -4729,6 +5546,13 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -4729,6 +5588,13 @@ static int vk_init_all(u32 width, u32 height, const char* title)
       * have their own); without it every target takes target A's. */
      want.independentBlend = have.independentBlend;
      s_vk.indep_blend_ok = have.independentBlend ? 1 : 0;
@@ -9912,7 +9954,7 @@ index 6f325854..110d549f 100644
      VkDeviceCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
                                 .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci,
                                 .enabledExtensionCount = s_vk.windowed ? 1u : 0u,
-@@ -4773,6 +5597,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -4773,6 +5639,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
                          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, s_vk.depth_aspect)) return -1;
      if (vk_create_host_buffer(&s_vk.readback, (VkDeviceSize)s_vk.width * s_vk.height * 4u,
                                VK_BUFFER_USAGE_TRANSFER_DST_BIT)) return -1;
@@ -9920,7 +9962,7 @@ index 6f325854..110d549f 100644
      if (vk_create_render_pass()) return -1;
      if (vk_create_pipeline_objects()) return -1;
      if (vk_guest_init()) {
-@@ -4885,6 +5710,7 @@ void rsx_vulkan_backend_shutdown(void)
+@@ -4885,6 +5752,7 @@ void rsx_vulkan_backend_shutdown(void)
          vk_destroy_image(&s_vk.dummy);
          vk_destroy_image(&s_vk.depth);
          vk_destroy_image(&s_vk.color);

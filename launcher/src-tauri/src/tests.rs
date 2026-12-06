@@ -54,7 +54,12 @@ fn builds_and_argv() {
     let b = resolve_builds(&root);
     assert!(!b.ok && b.missing.len() == 3 && b.rebuild_sh.is_none());
     assert!(launch_argv(&Settings::default(), &b).is_err());
-    for f in ["build/BLUS31029/PES2013Recomp", "game/EBOOT.elf", "tools/run.sh"] {
+    let files = if cfg!(windows) {
+        ["build/BLUS31029-win/PES2013Recomp.exe", "game/EBOOT.elf", "tools/windows/run.ps1"]
+    } else {
+        ["build/BLUS31029/PES2013Recomp", "game/EBOOT.elf", "tools/run.sh"]
+    };
+    for f in files {
         let p = root.join(f);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, b"x").unwrap();
@@ -67,6 +72,13 @@ fn builds_and_argv() {
     st.keep_awake = false;
     st.window_size = "1920x1080".into();
     let argv = launch_argv(&st, &b).unwrap();
+    if cfg!(windows) {
+        // Windows PowerShell runs run.ps1
+        assert!(argv[0].to_ascii_lowercase().ends_with("powershell.exe"), "{argv:?}");
+        assert_eq!(argv.last().unwrap(), &s(&root.join("tools/windows/run.ps1")));
+        fs::remove_dir_all(&root).unwrap();
+        return;
+    }
     assert_eq!(argv, vec!["/bin/zsh".to_string(), s(&root.join("tools/run.sh"))]);
     st.keep_awake = true;
     let argv = launch_argv(&st, &b).unwrap();
@@ -91,7 +103,7 @@ fn disc_layout_and_iso() {
     assert!(port_iso(&root).is_none());
     let downloads = root.join("elsewhere");
     fs::create_dir_all(&downloads).unwrap();
-    std::os::unix::fs::symlink(&downloads, root.join("game_iso")).unwrap();
+    crate::symlink_dir(&downloads, &root.join("game_iso")).unwrap();
     fs::write(downloads.join("README.TXT"), "x").unwrap();
     assert!(port_iso(&root).is_none());
     fs::write(downloads.join("b.iso"), "x").unwrap();
@@ -164,7 +176,8 @@ fn profile_and_disc_reach_the_environment() {
     let v = launch_env(&st, Path::new("/p"), Path::new("/data/profiles/Brasil 2026"), Some(Path::new("/Volumes/PES")), &InputEnv::default(), &todays_features());
     let e: BTreeMap<String, String> = v.into_iter().collect();
     assert_eq!(e["PS3_GAMEDATA_ROOT"], "/data/profiles/Brasil 2026");
-    assert_eq!(e["PES_MOUNT"], "/Volumes/PES");
+    // run.sh takes PES_MOUNT; run.ps1 takes the disc folder or drive as PES_DISC_DIR
+    assert_eq!(e[if cfg!(windows) { "PES_DISC_DIR" } else { "PES_MOUNT" }], "/Volumes/PES");
 }
 
 /// Everything changed, against a build with every marker.
@@ -281,9 +294,14 @@ fn launch_env_maps_the_settings() {
     ] {
         assert_eq!(e.get(k).map(String::as_str), Some(v), "{k}");
     }
-    assert!(e["PS3_MODS_DIR"].ends_with("pes13-recomp/mods"));
-    assert!(e["PS3_MODS_DUMP"].ends_with("pes13-recomp/texture-dump"));
-    assert!(e["PS3_SHADER_CACHE"].ends_with("pes13-recomp/shadercache"));
+    // Windows: a port folder's local.ps1 may set these (local_dir)
+    assert_eq!(e["PS3_MODS_DIR"], s(&mods_dir()));
+    assert_eq!(e["PS3_MODS_DUMP"], s(&mods_dump_dir()));
+    if !cfg!(windows) {
+        assert!(Path::new(&e["PS3_MODS_DIR"]).ends_with("pes13-recomp/mods"));
+        assert!(Path::new(&e["PS3_MODS_DUMP"]).ends_with("pes13-recomp/texture-dump"));
+    }
+    assert!(Path::new(&e["PS3_SHADER_CACHE"]).ends_with("pes13-recomp/shadercache"));
 
     // every variable the launcher sets is one the build is searched for, so
     // none can be passed to a build that does not read it
@@ -650,11 +668,11 @@ fn installed_port_environment() {
     let p = install_layout().port();
     assert!(is_installed_port(&p));
     let e: BTreeMap<String, String> = port_env(&p, &st).into_iter().collect();
-    assert!(e["PS3RECOMP_DIR"].ends_with("pes13-recomp/toolkit"));
-    assert!(e["PES_VENV"].ends_with("pes13-recomp/venv"));
+    assert!(Path::new(&e["PS3RECOMP_DIR"]).ends_with("pes13-recomp/toolkit"));
+    assert!(Path::new(&e["PES_VENV"]).ends_with("pes13-recomp/venv"));
     assert!(!e.contains_key("PES_KEYS"), "no key file chosen");
     assert_eq!(toolkit_dir(&p), install_layout().toolkit());
-    assert_eq!(venv_python(&p), install_layout().venv().join("bin/python"));
+    assert_eq!(venv_python(&p), install_layout().venv().join(if cfg!(windows) { r"Scripts\python.exe" } else { "bin/python" }));
     fs::remove_dir_all(&d).unwrap();
 }
 
