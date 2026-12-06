@@ -687,3 +687,12 @@ fn audio_outputs_from_system_profiler() {
     assert_eq!(parse_audio_outputs(json), vec!["LG TV", "Alto-falantes (MacBook Pro)", "DualSense Wireless Controller"]);
     assert!(parse_audio_outputs("not json").is_empty());
 }
+
+/// Windows PowerShell reads the BOM-less install.ps1 in the ANSI code page, and
+/// inside '...' the typographic single quotes are quote marks: a non-ASCII
+/// character there (as in Set-Local's quoting) does not mean what it says.
+#[test]
+fn install_ps1_is_ascii() {
+    let bad: Vec<(usize, char)> = install::SCRIPT_PS1.lines().enumerate().flat_map(|(n, l)| l.chars().filter(|c| !c.is_ascii()).map(move |c| (n + 1, c))).collect();
+    assert!(bad.is_empty(), "install.ps1 must stay ASCII: {bad:?}");
+}
