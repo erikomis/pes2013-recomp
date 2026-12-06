@@ -106,6 +106,15 @@ depois de terminar um save em andamento.
   antes de reciclar, os GETLLAR em espera que dormem em vez de girar, os efeitos
   de partida no DualSense, a contagem de saves em andamento que a saída espera, e
   o resto do patch do macOS onde não é Metal.
+- **As correções da 0.1.8 (06/12/2026):** a reciclagem do anel FIFO que perdia
+  uma volta de comandos (o travamento ao carregar a partida), as imagens dos
+  packs decodificadas antes numa thread de fundo (`PS3_MODS_PREFETCH`,
+  `PS3_MODS_CACHE_MB`; no Windows também depois de uma recarga a quente) e os
+  filtros de convolução do RSX amostrados linearmente. Verificado no macOS só
+  pelos testes de unidade; ainda não compilado nem rodado no Windows. A parte de
+  áudio da 0.1.8 (a profundidade da fila e a espera pelo bloco atrasado) está no
+  mixer SDL que o macOS usa: o mixer WASAPI do Windows tem o próprio ritmo e não
+  mudou.
 - **O que é só do Metal ainda não existe aqui:** MetalFX, FXAA, a LUT de cor e
   o grão, o teclado virtual nativo e a escolha do dispositivo de áudio. O backend Vulkan precisaria
   de cada um deles.

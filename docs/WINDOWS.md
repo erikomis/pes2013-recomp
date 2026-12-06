@@ -104,6 +104,13 @@ Closing the window ends the game, after a save in progress finishes.
   the FIFO overrun that must persist before it is recycled, GETLLAR polls that
   park instead of spinning, the DualSense match effects, the save-busy count the
   quit path waits on, and the rest of the macOS patch where it is not Metal.
+- **0.1.8's fixes (2026-12-06):** the FIFO ring recycle that lost a lap of
+  commands (the freeze as a match loads), the pack images decoded ahead on a
+  background thread (`PS3_MODS_PREFETCH`, `PS3_MODS_CACHE_MB`; on Windows also
+  after a hot reload) and the RSX convolution filters sampled linearly. Checked
+  on macOS with the unit tests only; not yet built or run on Windows. The audio
+  part of 0.1.8 (the queue depth and the late-block wait) is in the SDL mixer
+  that macOS uses: the Windows WASAPI mixer paces itself and is unchanged.
 - **Metal-only features are not there yet:** MetalFX, FXAA, the colour LUT
   and grain, the native on-screen keyboard prompt and the audio device choice. The Vulkan backend would need
   each of them.
