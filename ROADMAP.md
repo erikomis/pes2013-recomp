@@ -6,7 +6,7 @@ Status of the native PES 2013 (`BLUS31029`, update 01.04) port to macOS/arm64
 and what comes next. `[x]` = done and verified; `[ ]` = to do. The day-to-day
 work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Status at a glance (2026-12-04, launcher 0.1.7)
+## Status at a glance (2026-12-06, launcher 0.1.8)
 
 - **Runs:** boot, logos, title, first-run setup, menus in Portuguese, team
   select, line-ups, anthem and full friendly matches with Data Pack 6 and an
@@ -18,7 +18,14 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
   Memory flat over 22 minutes of a match.
 - **Picture:** `PS3_RES_SCALE=auto` (the launcher's "Automatic") picks the
   largest quarter step that fits the screen the game is shown on, so a 1440p
-  monitor gets 2 (1:1) instead of a soft 2.5; sharpen default 0.6.
+  monitor gets 2 (1:1) instead of a soft 2.5; sharpen default 0.6. Since 0.1.8
+  the blur behind close-ups and the pitch no longer show stripes above scale 1.
+- **0.1.8 fixes:** a freeze as a match loads (the FIFO ring recycle lost a lap
+  of commands, flips among them); hitches when HD pack textures first appear
+  (now decoded ahead on a background thread, about 870 MB of RAM for the full
+  pack set); crackle on the speakers (the audio queue depth and the late-block
+  wait were lost in the move to e85647a: 32 holes in a headless match before, 1
+  after).
 - **Not yet tested on the new toolkit:** a whole long match, the Master League,
   a physical controller.
 - **Next:** the replay-start audio spike; a career mode test on the new toolkit.

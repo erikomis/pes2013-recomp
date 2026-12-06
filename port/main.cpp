@@ -611,9 +611,37 @@ static DWORD WINAPI frame_clock(LPVOID)
     unsigned long long vblank_us = 16683;
     { const char* e = getenv("PS3_VBLANK_US"); if (e && atoi(e) > 0) vblank_us = (unsigned)atoi(e); }
     unsigned long long next_tick = mono_us(), last_pump = 0;
+    /* PES_TEST_CLOCK_STALL=<s>:<ms> or <ms>@<file>: a test, not an option.
+     * Once, <s> seconds after the window opens or as soon as <file> exists,
+     * this thread stops for <ms>, as it does when a present or the window
+     * pump is held up by the system. The title keeps writing commands
+     * meanwhile when it is loading, which is what the ring recycle has to
+     * survive. */
+    unsigned long long stall_at = 0, stall_us = 0;
+    static char stall_file[1024];
+    { const char* e = getenv("PES_TEST_CLOCK_STALL");
+      unsigned s = 0, ms = 0;
+      if (e && sscanf(e, "%u@%1023s", &ms, stall_file) == 2 && ms) {
+          stall_at = ~0ull;
+          stall_us = (unsigned long long)ms * 1000ull;
+      } else if (e && sscanf(e, "%u:%u", &s, &ms) == 2 && ms) {
+          stall_file[0] = 0;
+          stall_at = next_tick + (unsigned long long)s * 1000000ull;
+          stall_us = (unsigned long long)ms * 1000ull;
+      } }
 
     for (;;) {
         frame_clock_wait(clock_us);
+        if (stall_us && stall_file[0] && stall_at == ~0ull) {
+            FILE* f = fopen(stall_file, "rb");
+            if (f) { fclose(f); stall_at = 0; }
+        }
+        if (stall_us && mono_us() >= stall_at) {
+            fprintf(stderr, "[test] frame clock stopped for %llu ms (PES_TEST_CLOCK_STALL)\n", stall_us / 1000ull);
+            const unsigned long long until = mono_us() + stall_us;
+            while (mono_us() < until) frame_clock_wait(1000);
+            stall_us = 0;
+        }
         const unsigned long long now = mono_us();
 
         int fired = 0;
