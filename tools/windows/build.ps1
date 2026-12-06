@@ -4,9 +4,11 @@
 #
 #   -Reconfigure  run CMake again (after a fresh lift, or a new toolkit)
 #   -Check        only say how much would be rebuilt
-#   -Jobs N       parallel compiles (default: one per 6 GB of RAM, at most the
+#   -Jobs N       parallel compiles (default: one per 10 GB of RAM, at most the
 #                 core count). Each lifted chunk is tens of MB of C++ and clang
-#                 takes 3-4 GB on one, so this is what keeps the machine usable.
+#                 takes up to 8 GB on one, so this is what keeps the machine
+#                 usable. A compile that runs out of memory anyway is retried
+#                 with half the jobs (what was compiled is kept).
 #
 # The build stops itself when free memory falls under 10% (exit code 99).
 # Needs: VS 2022 Build Tools (C++), LLVM, CMake, Ninja, Python (the .venv), and
@@ -51,13 +53,14 @@ try {
     $os = Get-CimInstance Win32_OperatingSystem
     $totalGb = [math]::Round($os.TotalVisibleMemorySize / 1MB)
     if ($Jobs -le 0) {
-        $Jobs = [math]::Max(1, [math]::Min([Environment]::ProcessorCount, [math]::Floor($totalGb / 6)))
+        $Jobs = [math]::Max(1, [math]::Min([Environment]::ProcessorCount, [math]::Floor($totalGb / 10)))
     }
     Say "build: $steps steps, $chunks lifted chunk(s), $Jobs job(s), $totalGb GB RAM"
     if ($Check) { exit 0 }
 
     New-Item -ItemType Directory -Force "$($script:PES_ROOT)\cache" | Out-Null
     $log = "$($script:PES_ROOT)\cache\build-last.log"
+    for (;;) {
     $p = Start-Process -FilePath ninja -ArgumentList @("-j$Jobs", $exe) -NoNewWindow -PassThru `
                        -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     $null = $p.Handle   # without a handle taken now, ExitCode reads back empty
@@ -77,6 +80,15 @@ try {
     $p.WaitForExit()
     $rc = $p.ExitCode
     Say "build: ninja exit $rc, lowest free memory $low%, log $log"
+    # clang out of memory (a spike the 3 s check above misses): again with
+    # half the jobs; ninja only redoes what failed
+    if ($rc -and $Jobs -gt 1 -and (Select-String -Path $log -Pattern 'LLVM ERROR: out of memory' -Quiet)) {
+        $Jobs = [math]::Max(1, [math]::Floor($Jobs / 2))
+        Say "build: a compile ran out of memory, again with $Jobs job(s)"
+        continue
+    }
+    break
+    }
     if ($rc) {
         Get-Content $log, "$log.err" -ErrorAction SilentlyContinue |
             Select-String -Pattern 'error|FAILED' | Select-Object -First 25 | ForEach-Object { $_.Line }

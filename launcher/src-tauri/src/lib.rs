@@ -1707,7 +1707,12 @@ fn play_run(s: &Settings, features: &Mutex<FeatureCache>, diagnostic: bool) -> R
     if !b.ok {
         return Err(NotBuilt(format!("missing in {}: {}", b.root, b.missing.join(", "))));
     }
-    let profile = active_profile(s).map_err(Other)?;
+    let mut profile = active_profile(s).map_err(Other)?;
+    // padrão is the folder run.sh / run.ps1 make on the game's first start
+    // anyway (none yet after a fresh install)
+    if !profile.exists && matches!(profile.kind, profiles::Kind::Builtin) && fs::create_dir_all(&profile.savedata).is_ok() {
+        profile.exists = true;
+    }
     if !profile.exists {
         return Err(Other(format!("the Option File profile {}: {} is not there", profile.name, profile.root)));
     }

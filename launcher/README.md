@@ -81,9 +81,10 @@ The same app runs on Windows x64, where the port builds and runs on Vulkan
 
 Checked on Windows 11 with an RTX 4070 Ti SUPER (2026-12-06): `cargo test`
 (97 tests), the first start taking a port's local.ps1, Play and Stop, and the
-headless install (disc image, 01.04 .pkg, Data Pack 6 folder, a fresh data
-folder) through the analysis, the lift and the SPU images, plus a toolkit
-patch upgrade; its compile step is still being checked.
+headless install from the disc image, the 01.04 .pkg and the Data Pack 6
+folder into a fresh data folder, through to Play from that install (with a
+toolkit patch upgrade on the way, and the vcpkg of another port found on the
+Desktop).
 
 ## Install the game
 
