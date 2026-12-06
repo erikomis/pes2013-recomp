@@ -6,7 +6,7 @@ Estado do porte nativo do PES 2013 (`BLUS31029`, atualização 01.04) para
 macOS/arm64 e o que vem depois. `[x]` = feito e verificado; `[ ]` = a fazer. A
 lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Resumo (04/12/2026, launcher 0.1.7)
+## Resumo (06/12/2026, launcher 0.1.8)
 
 - **Roda:** boot, logos, título, configuração inicial, menus em português,
   seleção de times, escalações, hino e amistosos completos com o Data Pack 6 e um
@@ -18,7 +18,15 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
   Memória estável em 22 minutos de partida.
 - **Imagem:** `PS3_RES_SCALE=auto` (a opção "Automática" do launcher) escolhe o
   maior passo de 0,25 que cabe na tela em que o jogo aparece, então um monitor
-  1440p fica com 2 (1:1) em vez de um 2,5 borrado; nitidez padrão 0,6.
+  1440p fica com 2 (1:1) em vez de um 2,5 borrado; nitidez padrão 0,6. Desde a
+  0.1.8 o desfoque atrás dos closes e o gramado não têm mais listras acima da
+  escala 1.
+- **Correções da 0.1.8:** travamento ao carregar a partida (a reciclagem do anel
+  FIFO perdia uma volta de comandos, flips incluídos); engasgos quando as
+  texturas HD dos packs aparecem pela primeira vez (agora decodificadas antes,
+  numa thread de fundo, uns 870 MB de RAM com todos os packs); chiado na caixa
+  de som (a fila de áudio e a espera pelo bloco atrasado se perderam na mudança
+  para o e85647a: 32 falhas numa partida sem janela antes, 1 depois).
 - **Ainda não testado no toolkit novo:** uma partida longa inteira, a Master
   League, controle físico.
 - **Próximo:** o pico de áudio no início do replay; um teste de modo carreira no

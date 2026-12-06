@@ -25,7 +25,8 @@
 #              BLUS31029_DOWNLOAD (a link or the extracted pack), and what
 #              tools/rebuild.sh writes (analysis/, recompiled/, port/spu, build/)
 #   toolkit/   ps3recomp at e85647a3 + patches/ps3recomp-e85647a-pes13.patch (a 0.1.6
-#              toolkit, 675ed394 + the older patch, is moved to it)
+#              toolkit, 675ed394 + the older patch, or a 0.1.7 one, e85647a3 + its
+#              patch, is moved to it)
 #   venv/      Python 3.12 with the toolkit's requirements.txt and pycryptodome
 #   profiles/Option File/   when PES_OPTIONFILE is given
 set -e
