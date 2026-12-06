@@ -64,10 +64,11 @@ function Set-Local([string]$name, [string]$value) {
     $lines = @()
     if (Test-Path $f) { $lines = @(Get-Content $f | Where-Object { $_ -notmatch "^\s*\`$env:$name\s*=" }) }
     if (-not $lines) { $lines = @('# This installed port''s settings (written by the launcher''s Install the game).') }
-    # PowerShell's own escaping for a single-quoted string: it doubles ' and the
-    # typographic single quotes (U+2018..U+201B) it also ends one on
-    $q = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($value)
-    $lines += "`$env:$name = '$q'"
+    # every mark PowerShell ends a single-quoted string with, doubled: ' and the
+    # typographic single quotes U+2018..U+201B (a path must not end the string).
+    # Written as regex escapes: inside '...' those marks are quotes themselves,
+    # and Windows PowerShell reads this BOM-less file in the ANSI code page.
+    $lines += "`$env:$name = '$($value -replace "['\u2018-\u201B]", '$0$0')'"
     Set-Content -Path $f -Value $lines -Encoding utf8
 }
 
