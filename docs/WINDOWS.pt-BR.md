@@ -81,6 +81,7 @@ depois, como `VAR=valor`, igual ao `tools/run.sh`:
 | `PES_ESRGAN=<realesrgan-ncnn-vulkan.exe>` | Rostos em HD: o dump, o pacote `faces-hd` e o vigia que o preenche (veja abaixo) |
 | `PS3_VSYNC=1` | Espera o monitor (FIFO); o padrão é MAILBOX, que nunca bloqueia e não rasga a imagem |
 | `VK_DRAW_BATCH=0` | Um envio e uma espera por desenho, como antes (padrão `1`; sem ele, cerca de metade da taxa de quadros) |
+| `VK_RP_MERGE=0` | Um render pass e uma barreira completa por desenho, como antes (padrão ligado: desenhos seguidos no mesmo alvo dividem um passe) |
 | `VK_DRAW_BATCH_ASYNC=1`, `PES_SPLIT_PRESENT=1` | Lotes e apresentações que não esperam a GPU. Desligados por padrão: com eles, os uniformes quebravam em cerca de metade das partidas em 4K interno |
 | `PES_EVENTS=0`, `PS3_PAD_SPEAKER=0`, `PS3_PAD_LIGHT=#rrggbb` | Os efeitos de partida no DualSense, como no macOS |
 | `PS3_VERBOSE=1` | O log completo do runtime (muito grande) |
@@ -187,6 +188,14 @@ depois de terminar um save em andamento.
   SPUs) em vez de causá-la; isso continua em aberto.
 - SMAA e CAS (`PS3_AA=smaa PS3_SHARPEN=0.3`), desenhados com os próprios
   pipelines do motor: 57-60 fps em 1x e em 4K interno, bordas suavizadas.
+- Junção de render passes (`VK_RP_MERGE`, ligado por padrão): cada desenho
+  abria o próprio render pass atrás de uma barreira completa, cerca de 800 por
+  quadro nas telas de escalação antes da partida. Desenhos seguidos no mesmo
+  alvo agora dividem um. Em 1440p interno: menus e escolha de times de 49-51 fps
+  para 59-60, escudos e carregamento de 30-48 para 55-60, telas de escalação de
+  34-43 para 46-60, a partida em 60 com cerca de 20% menos CPU. Capturas do
+  túnel, da entrada em campo, das escalações e da partida com ele ligado e
+  desligado mostram os mesmos rostos, uniformes e painéis.
 
 ## Rostos em HD
 
