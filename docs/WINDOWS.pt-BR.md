@@ -110,11 +110,31 @@ depois de terminar um save em andamento.
   uma volta de comandos (o travamento ao carregar a partida), as imagens dos
   packs decodificadas antes numa thread de fundo (`PS3_MODS_PREFETCH`,
   `PS3_MODS_CACHE_MB`; no Windows também depois de uma recarga a quente) e os
-  filtros de convolução do RSX amostrados linearmente. Verificado no macOS só
-  pelos testes de unidade; ainda não compilado nem rodado no Windows. A parte de
+  filtros de convolução do RSX amostrados linearmente. Compilado e rodado no
+  Windows em 06/12/2026: a partida carrega sem travar, os packs são decodificados
+  antes (443 imagens, 1,5 GB em 5-11 s), 9 packs ligados. A parte de
   áudio da 0.1.8 (a profundidade da fila e a espera pelo bloco atrasado) está no
   mixer SDL que o macOS usa: o mixer WASAPI do Windows tem o próprio ritmo e não
   mudou.
+- **O trabalho de CPU do patch do macOS no código comum do RSX (07/12/2026):** o
+  patch do Windows tinha saído de um patch do macOS mais antigo e não tinha esse
+  trabalho. Cada palavra da FIFO passava pelo caminho de diagnóstico palavra por
+  palavra, NOPs inclusive, porque o motor de desenho contava como diagnóstico
+  (`gcm_word_diag`); a leitura de vértices não era especializada por tipo e
+  número de componentes; o motor de desenho recalculava o hash, as entradas, as
+  constantes e as unidades de textura de cada programa a cada desenho em vez de
+  guardá-los por programa (`ENG_PROG_MEMO`); o intervalo de índices de um
+  desenho era deduplicado vértice a vértice; e a verificação de textura alterada
+  lia uma faixa por vez. `cellGcmSys.c`, `rsx_vertex_compact.c` e
+  `rsx_dispatch.c` agora são os do macOS; `rsx_draw_engine.c` recebe os trechos
+  do macOS e mantém o código de packs do Windows (pastas, recarga a quente, a
+  trava da pré-decodificação). Medido com `PS3_FTRACE` na mesma sequência antes
+  da partida, em 4K: escudos 29 -> 39 fps, túnel 47 -> 56, telas de escalação
+  26-28 -> 33-39; a leitura de vértices caiu de cerca de 23% das amostras da
+  thread do RSX para 9%. Na resolução Automática (2x numa tela 1440p) a partida
+  roda a 60 fps com o RSX ocupado cerca de 6 ms por quadro; as telas de
+  escalação sobre o estádio ficam em 32-38 fps, limitadas pela GPU (cerca de
+  14 ms de trabalho de GPU por quadro ali), e são o próximo ponto.
 - **O que é só do Metal ainda não existe aqui:** MetalFX, FXAA, a LUT de cor e
   o grão, o teclado virtual nativo e a escolha do dispositivo de áudio. O backend Vulkan precisaria
   de cada um deles.

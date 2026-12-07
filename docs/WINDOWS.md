@@ -107,10 +107,28 @@ Closing the window ends the game, after a save in progress finishes.
 - **0.1.8's fixes (2026-12-06):** the FIFO ring recycle that lost a lap of
   commands (the freeze as a match loads), the pack images decoded ahead on a
   background thread (`PS3_MODS_PREFETCH`, `PS3_MODS_CACHE_MB`; on Windows also
-  after a hot reload) and the RSX convolution filters sampled linearly. Checked
-  on macOS with the unit tests only; not yet built or run on Windows. The audio
+  after a hot reload) and the RSX convolution filters sampled linearly. Built and
+  run on Windows on 2026-12-06: a match loads without freezing, the packs are
+  decoded ahead (443 images, 1.5 GB in 5-11 s), 9 packs on. The audio
   part of 0.1.8 (the queue depth and the late-block wait) is in the SDL mixer
   that macOS uses: the Windows WASAPI mixer paces itself and is unchanged.
+- **The macOS patch's CPU work on the shared RSX code (2026-12-07):** the
+  Windows patch had been cut from an earlier macOS patch and missed it. Every
+  FIFO word went through the diagnostic per-word path, NOPs included, because
+  the draw engine counted as a diagnostic (`gcm_word_diag`); the vertex fetch
+  was not specialised per type and component count; the draw engine re-derived
+  each program's hash, inputs, constants and texture units on every draw
+  instead of keeping them per program (`ENG_PROG_MEMO`); a draw's index range
+  was deduplicated vertex by vertex; and the texture change check read one
+  lane at a time. `cellGcmSys.c`, `rsx_vertex_compact.c` and `rsx_dispatch.c`
+  are now the macOS ones; `rsx_draw_engine.c` takes macOS's hunks and keeps
+  the Windows pack code (folders, hot reload, the prefetch lock). Measured with
+  `PS3_FTRACE` on the same pre-match sequence at 4K: the crests 29 -> 39 fps,
+  the tunnel 47 -> 56, the line-up screens 26-28 -> 33-39; the RSX thread's
+  vertex fetch went from about 23% of its samples to 9%. At the Automatic
+  resolution (2x on a 1440p screen) the match runs at 60 fps with the RSX busy
+  about 6 ms a frame; the line-up screens over the stadium stay at 32-38 fps,
+  GPU-bound (about 14 ms of GPU work a frame there) and next to look at.
 - **Metal-only features are not there yet:** MetalFX, FXAA, the colour LUT
   and grain, the native on-screen keyboard prompt and the audio device choice. The Vulkan backend would need
   each of them.
