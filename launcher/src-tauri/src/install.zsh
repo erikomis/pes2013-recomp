@@ -25,8 +25,8 @@
 #              BLUS31029_DOWNLOAD (a link or the extracted pack), and what
 #              tools/rebuild.sh writes (analysis/, recompiled/, port/spu, build/)
 #   toolkit/   ps3recomp at e85647a3 + patches/ps3recomp-e85647a-pes13.patch (a 0.1.6
-#              toolkit, 675ed394 + the older patch, or a 0.1.7 one, e85647a3 + its
-#              patch, is moved to it)
+#              toolkit, 675ed394 + the older patch, or a 0.1.7-0.1.10 one, e85647a3 +
+#              its release's patch, is moved to it)
 #   venv/      Python 3.12 with the toolkit's requirements.txt and pycryptodome
 #   profiles/Option File/   when PES_OPTIONFILE is given
 set -e
@@ -60,10 +60,23 @@ fi
 if want toolkit; then
     say toolkit
     /bin/sh "$PORT/tools/setup_toolkit.sh" "$TK"
-    # a different toolkit (0.1.6 -> 0.1.7 moved to another base and patch) lifts
-    # differently: what earlier runs made from game/EBOOT.elf is redone
-    tkid=$(cat "$PORT/tools/setup_toolkit.sh" "$PORT"/patches/ps3recomp-*-pes13.patch | shasum -a 256 | cut -c1-64)
-    if [ "$(cat "$PORT/cache/install.toolkit-id" 2>/dev/null)" != "$tkid" ]; then
+    # The analysis, the lift and the SPU images come from the toolkit's tools/
+    # alone (ppu_loader, ppu_lifter, spu_lifter, extract_spu_images): when that
+    # changes (0.1.6 -> 0.1.7 moved to another base), what earlier runs made from
+    # game/EBOOT.elf is redone. A patch that changes only the runtime is rebuilt
+    # by the build step, not lifted again.
+    tkid=$(cd "$TK" && find tools -type f ! -path '*/__pycache__/*' ! -name '*.pyc' | LC_ALL=C sort |
+           while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done | shasum -a 256 | cut -c1-64)
+    # 0.1.7 to 0.1.10 stored a hash of setup_toolkit.sh and the patches instead.
+    # These are the ids of 0.1.7 and of 0.1.8-0.1.10: both on e85647a3, whose
+    # tools/ no patch has changed, so they lifted what this tools/ id lifts.
+    old_e85647a="beae70cd04fb20d9fbe88736921615af0c64d7007437cfed5582277b2d116bb0 a03d7e2d0bf964947537aba70fb395dfab28a099247bfc766a4deb36df48bbc6"
+    tools_e85647a=c91e1dc9447a58dc2a64eb75583659137a7f394f6a92c94f435e9dbf7364d5dc
+    stored=$(cat "$PORT/cache/install.toolkit-id" 2>/dev/null || true)
+    if [ "$tkid" = "$tools_e85647a" ] && [ -n "$stored" ] && (( ${${=old_e85647a}[(Ie)$stored]} )); then
+        echo "$tkid" > "$PORT/cache/install.toolkit-id"; stored=$tkid
+    fi
+    if [ "$stored" != "$tkid" ]; then
         [ -f "$PORT/cache/install.lift" ] && echo "  new toolkit: the analysis, the lift and the SPU images are redone"
         rm -f "$PORT/cache/install.analyse" "$PORT/cache/install.lift" "$PORT/cache/install.spu"
         mkdir -p "$PORT/cache"; echo "$tkid" > "$PORT/cache/install.toolkit-id"

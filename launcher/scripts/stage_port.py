@@ -49,7 +49,8 @@ WANT = (['LICENSE', 'CREDITS.md', 'CREDITS.pt-BR.md',
          'port/CMakeLists.txt', 'port/config.toml', 'port/main.cpp', 'port/stubs.cpp',
          'port/pes_leagues.cpp', 'port/pes_ml.cpp', 'port/pes_memsnap.cpp', 'port/pes_events.cpp',
          'port/lifted_overrides.txt',
-         'patches/ps3recomp-e85647a-pes13.patch', 'patches/ps3recomp-e85647a-pes13-0.1.7.patch',
+         'patches/ps3recomp-e85647a-pes13.patch', 'patches/ps3recomp-e85647a-pes13-0.1.8.patch',
+         'patches/ps3recomp-e85647a-pes13-0.1.7.patch',
          'patches/ps3recomp-675ed39-pes13.patch']
         + ['tools/' + t for t in TOOLS]
         + WINDOWS)
