@@ -12176,7 +12176,7 @@ index 00000000..d272452a
 +    return fails ? 1 : 0;
 +}
 diff --git a/libs/video/tests/test_rsx_draw_engine.c b/libs/video/tests/test_rsx_draw_engine.c
-index a5c58e09..0331453f 100644
+index a5c58e09..04cca8a7 100644
 --- a/libs/video/tests/test_rsx_draw_engine.c
 +++ b/libs/video/tests/test_rsx_draw_engine.c
 @@ -101,6 +101,9 @@ typedef struct {
@@ -12303,7 +12303,35 @@ index a5c58e09..0331453f 100644
  /* A 2D transfer reads and writes guest memory; the pixels it touches live in
   * the engine's surfaces, so they are synced both ways around it. */
  static void test_transfer_coherence(void)
-@@ -3068,6 +3171,8 @@ int main(int argc, char** argv)
+@@ -2394,20 +2497,21 @@ static void test_full_tables_evict_the_oldest(void)
+     m(M_DEPTH_WRITE, 0u);
+     m(M_COLOR_MASK, 0x01010101u);
+     m(M_CONTEXT_DMA_ZETA, 0u);
+-    u32 c[64];
+-    for (u32 k = 0; k < 63; k++) {
+-        m(M_COLOR_A_OFFSET, 0x00200000u + k * 0x10000u);
++    enum { SURFACES = 512 };  /* ENG_MAX_SURFACES */
++    u32 c[SURFACES];
++    for (u32 k = 0; k < SURFACES - 1; k++) {
++        m(M_COLOR_A_OFFSET, 0x00200000u + k * 0x1000u);
+         draw_triangle();
+         c[k] = stub.bound_rt[0];
+     }
+     rsx_draw_engine_present();
+     rsx_draw_engine_present();
+     creates = stub.n_color_create;
+-    m(M_COLOR_A_OFFSET, 0x00200000u + 63u * 0x10000u);
++    m(M_COLOR_A_OFFSET, 0x00200000u + (SURFACES - 1u) * 0x1000u);
+     draw_triangle();
+     CHECK(stub.n_color_create == creates + 1 && !stub.alive[base_color] &&
+-          stub.alive[c[62]] && stub.alive[c[0]],
+-          "a 65th surface takes the oldest one's slot, not the presented one's (%d creates)",
++          stub.alive[c[SURFACES - 2]] && stub.alive[c[0]],
++          "a 513th surface takes the oldest one's slot, not the presented one's (%d creates)",
+           stub.n_color_create - creates);
+     engine_down();
+ }
+@@ -3068,6 +3172,8 @@ int main(int argc, char** argv)
      test_custom_guest_mapping();
      test_polygon_offset();
      test_queued_flip_buffer();
@@ -12731,10 +12759,32 @@ index 00000000..7f16b921
 +    return 0;
 +}
 diff --git a/libs/video/tests/test_vertex_fetch_plan.c b/libs/video/tests/test_vertex_fetch_plan.c
-index ed04a52d..928f3e8e 100644
+index ed04a52d..e1dc25d9 100644
 --- a/libs/video/tests/test_vertex_fetch_plan.c
 +++ b/libs/video/tests/test_vertex_fetch_plan.c
-@@ -287,6 +287,54 @@ int main(void)
+@@ -238,7 +238,7 @@ int main(void)
+     enum { PLANS = 6000, MAXV = 200 };
+     static rsx_vertex_ref refs[MAXV];
+     static u8 inl[8192];
+-    int stable = 0, divided = 0, fetched = 0;
++    int stable = 0, divided = 0, fetched = 0, batches = 0;
+     for (u32 i = 0; i < GUEST; i++) { guest[0][i] = (u8)rnd(); guest[1][i] = (u8)rnd(); }
+     for (u32 i = 0; i < sizeof inl; i++) inl[i] = (u8)rnd();
+ 
+@@ -256,6 +256,12 @@ int main(void)
+             refs[i].vertex_id = start + ((rnd() % 8 == 0) ? rnd() : rnd() % 300u);
+             refs[i].base_index = base;
+         }
++        /* A draw's whole range, in order (some of them across the wrap). */
++        if (rnd() % 3 == 0) {
++            const u32 from = start + rnd() % 100u;
++            for (u32 i = 0; i < count; i++) refs[i].vertex_id = from + i;
++            if (rnd() % 4 == 0) refs[rnd() % count].vertex_id++;   /* nearly in order */
++        }
+         ref = plan;
+         rsx_vertex_fetch_plan_prepare(&plan, refs, count);
+         ref_prepare(&ref, refs, count);
+@@ -287,6 +293,54 @@ int main(void)
                  if (plan.attr[at].desc.frequency > 1) divided++;
              }
          }
