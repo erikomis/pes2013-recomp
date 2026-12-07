@@ -4,13 +4,16 @@
 #
 #   -Reconfigure  run CMake again (after a fresh lift, or a new toolkit)
 #   -Check        only say how much would be rebuilt
-#   -Jobs N       parallel compiles (default: one per 10 GB of RAM, at most the
-#                 core count). Each lifted chunk is tens of MB of C++ and clang
-#                 takes up to 8 GB on one, so this is what keeps the machine
-#                 usable. A compile that runs out of memory anyway is retried
-#                 with half the jobs (what was compiled is kept).
+#   -Jobs N       parallel compiles (default: one per 8 GB of the memory free
+#                 when the build starts, and at most one per 10 GB of RAM and
+#                 the core count). Each lifted chunk is tens of MB of C++ and
+#                 clang takes up to 8 GB on one, and what Windows and the open
+#                 programs hold is not there for it, so this is what keeps the
+#                 machine usable. A compile that runs out of memory anyway is
+#                 retried with half the jobs (what was compiled is kept).
 #
-# The build stops itself when free memory falls under 10% (exit code 99).
+# When free memory falls under 10% the build stops its compiles and goes on
+# with one job fewer; with one job left it stops (exit code 99).
 # Needs: VS 2022 Build Tools (C++), LLVM, CMake, Ninja, Python (the .venv), and
 # vcpkg with sdl2[vulkan], glslang and vulkan-headers (tools\windows\install_deps.ps1).
 param([switch]$Reconfigure, [switch]$Check, [int]$Jobs = 0, [string]$RecompDir = '')
@@ -52,10 +55,12 @@ try {
                 ForEach-Object { $_.Matches.Value } | Sort-Object -Unique).Count
     $os = Get-CimInstance Win32_OperatingSystem
     $totalGb = [math]::Round($os.TotalVisibleMemorySize / 1MB)
+    $freeGb = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
     if ($Jobs -le 0) {
-        $Jobs = [math]::Max(1, [math]::Min([Environment]::ProcessorCount, [math]::Floor($totalGb / 10)))
+        $Jobs = [math]::Max(1, [math]::Min([Environment]::ProcessorCount,
+                    [math]::Min([math]::Floor($totalGb / 10), [math]::Floor($freeGb / 8))))
     }
-    Say "build: $steps steps, $chunks lifted chunk(s), $Jobs job(s), $totalGb GB RAM"
+    Say "build: $steps steps, $chunks lifted chunk(s), $Jobs job(s), $totalGb GB RAM ($freeGb GB free)"
     if ($Check) { exit 0 }
 
     New-Item -ItemType Directory -Force "$($script:PES_ROOT)\cache" | Out-Null
@@ -65,17 +70,30 @@ try {
                        -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     $null = $p.Handle   # without a handle taken now, ExitCode reads back empty
     $low = 100
+    $starved = $false
     while (-not $p.HasExited) {
         Start-Sleep -Seconds 3
         $os = Get-CimInstance Win32_OperatingSystem
         $free = [math]::Floor(100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize)
         if ($free -lt $low) { $low = $free }
         if ($free -lt 10) {
-            Write-Warning "build: only $free% memory free, stopping this build (try -Jobs $([math]::Max(1, $Jobs - 1)))"
             Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            $starved = $true
+            break
+        }
+    }
+    # Under 10% free: what was compiled is kept, the stopped compiles start
+    # again with one job fewer; with one job there is nothing left to give up.
+    if ($starved) {
+        if ($Jobs -le 1) {
+            Write-Warning "build: only $free% memory free with one job, stopping (close some programs and run it again)"
             exit 99
         }
+        $Jobs--
+        Say "build: only $free% memory free, again with $Jobs job(s)"
+        Start-Sleep -Seconds 5
+        continue
     }
     $p.WaitForExit()
     $rc = $p.ExitCode
