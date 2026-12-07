@@ -6,7 +6,7 @@ Estado do porte nativo do PES 2013 (`BLUS31029`, atualização 01.04) para
 macOS/arm64 e o que vem depois. `[x]` = feito e verificado; `[ ]` = a fazer. A
 lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Resumo (06/12/2026, launcher 0.1.10)
+## Resumo (07/12/2026, launcher 0.1.11)
 
 - **Roda:** boot, logos, título, configuração inicial, menus em português,
   seleção de times, escalações, hino e amistosos completos com o Data Pack 6 e um

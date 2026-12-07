@@ -6,7 +6,7 @@ Status of the native PES 2013 (`BLUS31029`, update 01.04) port to macOS/arm64
 and what comes next. `[x]` = done and verified; `[ ]` = to do. The day-to-day
 work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Status at a glance (2026-12-06, launcher 0.1.10)
+## Status at a glance (2026-12-07, launcher 0.1.11)
 
 - **Runs:** boot, logos, title, first-run setup, menus in Portuguese, team
   select, line-ups, anthem and full friendly matches with Data Pack 6 and an
