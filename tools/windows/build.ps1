@@ -65,6 +65,39 @@ try {
 
     New-Item -ItemType Directory -Force "$($script:PES_ROOT)\cache" | Out-Null
     $log = "$($script:PES_ROOT)\cache\build-last.log"
+    Remove-Item "$log.attempt*" -ErrorAction SilentlyContinue
+    $attempt = 0
+    # ninja and everything below it: the link and the custom commands run under
+    # cmd.exe /C, so cmake and lld-link are ninja's grandchildren, not children.
+    function Get-BuildTree([int]$root) {
+        $all = @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId)
+        $ids = @($root); $i = 0
+        while ($i -lt $ids.Count) {
+            $ids += @($all | Where-Object { $_.ParentProcessId -eq $ids[$i] } | ForEach-Object { [int]$_.ProcessId })
+            $i++
+        }
+        return $ids
+    }
+    # Stop the whole tree while ninja is still there to walk it from, then wait
+    # until every process of it is gone (an orphaned lld-link would hold its
+    # memory and the output the next attempt writes).
+    function Stop-BuildTree($proc) {
+        $ids = Get-BuildTree $proc.Id
+        # through cmd: taskkill reports the ones that exit during its walk on
+        # stderr, which Windows PowerShell 5.1 turns into a terminating error
+        cmd /c "taskkill /PID $($proc.Id) /T /F >nul 2>&1"
+        for ($w = 0; $w -lt 120; $w++) {
+            if (-not (Get-Process -Id $ids -ErrorAction SilentlyContinue)) { return }
+            Start-Sleep -Milliseconds 500
+        }
+        Write-Warning "build: some build processes were still running after 60 s"
+    }
+    # Each restart keeps the log of the attempt before it (build-last.log.attemptN).
+    function Save-AttemptLog {
+        $script:attempt++
+        Copy-Item $log "$log.attempt$($script:attempt)" -ErrorAction SilentlyContinue
+        Copy-Item "$log.err" "$log.attempt$($script:attempt).err" -ErrorAction SilentlyContinue
+    }
     for (;;) {
     $p = Start-Process -FilePath ninja -ArgumentList @("-j$Jobs", $exe) -NoNewWindow -PassThru `
                        -RedirectStandardOutput $log -RedirectStandardError "$log.err"
@@ -77,8 +110,7 @@ try {
         $free = [math]::Floor(100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize)
         if ($free -lt $low) { $low = $free }
         if ($free -lt 10) {
-            Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Stop-BuildTree $p
             $starved = $true
             break
         }
@@ -90,9 +122,9 @@ try {
             Write-Warning "build: only $free% memory free with one job, stopping (close some programs and run it again)"
             exit 99
         }
+        Save-AttemptLog
         $Jobs--
-        Say "build: only $free% memory free, again with $Jobs job(s)"
-        Start-Sleep -Seconds 5
+        Say "build: only $free% memory free, again with $Jobs job(s) (log of the stopped attempt: $log.attempt$attempt)"
         continue
     }
     $p.WaitForExit()
@@ -101,8 +133,9 @@ try {
     # clang out of memory (a spike the 3 s check above misses): again with
     # half the jobs; ninja only redoes what failed
     if ($rc -and $Jobs -gt 1 -and (Select-String -Path $log -Pattern 'LLVM ERROR: out of memory' -Quiet)) {
+        Save-AttemptLog
         $Jobs = [math]::Max(1, [math]::Floor($Jobs / 2))
-        Say "build: a compile ran out of memory, again with $Jobs job(s)"
+        Say "build: a compile ran out of memory, again with $Jobs job(s) (log of that attempt: $log.attempt$attempt)"
         continue
     }
     break
