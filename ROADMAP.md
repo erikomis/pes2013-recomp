@@ -33,9 +33,12 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
   internal resolution up to 4K, SMAA and CAS (2026-11-27). [Windows guide](docs/WINDOWS.md)
 - **Android arm64 (experimental, Vulkan):** boots, reaches the menus and plays
   matches, tested on one device only (Lenovo Idea Tab Pro Gen 2, Adreno 825,
-  2026-12-12). 30-40 fps in matches, `PES_FPS=30` for a locked 30; the Adreno
-  shader-compiler crash is fixed and being confirmed; on-screen controls being
-  tested. [Android](README.md#android-experimental)
+  2026-12-12). Close to full speed in matches: pipelines kept on disk (shader
+  compiles 8.3 s -> 0.2 s on a second run), GPU waits per frame cut from about 7
+  to 1-1.6, some frames still over 40 ms; short holes in the game's own sound
+  mix at heavy moments; 720p with SMAA and 8x
+  anisotropic filtering; texture packs; the Adreno shader-compiler crash is
+  fixed and being confirmed; on-screen controls being tested. [Android](README.md#android-experimental)
 - **Not yet:** Linux, online.
 
 ---
@@ -209,7 +212,12 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 - [ ] Windows: what is still Metal-only (FXAA, colour LUT, grain, MetalFX, on-screen keyboard, audio device choice) and the launcher.
 - [x] Android arm64: native build on Vulkan with the scripts in `tools/android/` (NDK r27); boots, reaches the menus and plays matches on a Lenovo Idea Tab Pro Gen 2 (Snapdragon SM8735P, Adreno 825, Android 16), the only device tested (2026-12-12).
 - [ ] Android: confirm the Adreno shader-compiler fix (SPIRV-Tools legalization and optimisation) over long sessions; per-register shader variables as lasting hardening.
-- [ ] Android: on-screen controls with a dribble pad (written, being tested on the device); 60 fps in matches (`PES_FPS=30` locks 30 meanwhile); a ready APK; other devices and GPUs (Mali, older Adreno).
+- [x] Android: texture packs; 720p with SMAA and 8x anisotropic filtering by default; the picture comes back after the app returns from the background (fixed, being confirmed).
+- [x] Android: Vulkan pipelines kept on disk (shader compiles on a second run 8.3 s -> 0.2 s); GPU waits per frame cut from about 7 to 1-1.6 (framebuffers destroyed once the GPU is done, scratch depth grown once, colour snapshots in the open batch); window capped at 1920x1200 (present 11 ms -> 2-7 ms); draws in a row into one target share a render pass (2026-12-12).
+- [ ] Android: full speed in matches. Hold `PES_FPS=30` (2-14 frames over 40 ms per 10 s are left, the game's own work), then 60. Being measured: clears inside the next render pass; later, frames in flight instead of one wait per frame.
+- [x] Android: the audio threads' priority boost works on Linux/Android (nice -16, confirmed on the device); the device never runs dry.
+- [ ] Android: clean sound. Short holes are left in the game's own mix at heavy moments: CRI's sound renderer (SPU) takes about 4 ms of every 5.3 ms block on the tablet. It now wakes when the block is requested instead of on a 1 ms poll (being measured); next, make its work cheaper.
+- [ ] Android: on-screen controls (8-way d-pad, dribble pad, hidden while a physical controller is connected) confirmed by playing; a ready APK; other devices and GPUs (Mali, older Adreno).
 - [ ] Linux.
 
 ---

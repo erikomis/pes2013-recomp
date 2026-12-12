@@ -35,9 +35,12 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
   interna até 4K, SMAA e CAS (27/11/2026). [Guia do Windows](docs/WINDOWS.pt-BR.md)
 - **Android arm64 (experimental, Vulkan):** abre, chega aos menus e joga partidas,
   testado num único aparelho (Lenovo Idea Tab Pro Gen 2, Adreno 825, 12/12/2026).
-  30-40 fps nas partidas, `PES_FPS=30` para travar em 30; o crash do compilador de
-  shaders da Adreno foi corrigido e está em confirmação; controles na tela em
-  teste. [Android](README.pt-BR.md#android-experimental)
+  Perto da velocidade cheia nas partidas: pipelines salvos em disco (compilação de
+  shaders 8,3 s -> 0,2 s numa segunda execução), esperas pela GPU por quadro de umas
+  7 para 1-1,6, alguns quadros ainda acima de 40 ms; buracos curtos na mixagem de
+  som do próprio jogo nos momentos pesados; 720p com SMAA e filtro
+  anisotrópico 8x; pacotes de texturas; o crash do compilador de shaders da Adreno
+  foi corrigido e está em confirmação; controles na tela em teste. [Android](README.pt-BR.md#android-experimental)
 - **Ainda não:** Linux, online.
 
 ---
@@ -211,7 +214,12 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
 - [ ] Windows: o que ainda é só do Metal (FXAA, LUT de cor, grão, MetalFX, teclado virtual, escolha do dispositivo de áudio) e o launcher.
 - [x] Android arm64: build nativa em Vulkan com os scripts de `tools/android/` (NDK r27); abre, chega aos menus e joga partidas num Lenovo Idea Tab Pro Gen 2 (Snapdragon SM8735P, Adreno 825, Android 16), o único aparelho testado (12/12/2026).
 - [ ] Android: confirmar a correção do compilador de shaders da Adreno (legalização e otimização do SPIRV-Tools) em sessões longas; variáveis por registrador nos shaders como proteção definitiva.
-- [ ] Android: controles na tela com painel de dribles (escritos, em teste no aparelho); 60 fps nas partidas (`PES_FPS=30` trava em 30 enquanto isso); um APK pronto; outros aparelhos e GPUs (Mali, Adreno mais antigas).
+- [x] Android: pacotes de texturas; 720p com SMAA e filtro anisotrópico 8x por padrão; a imagem volta quando o app sai do segundo plano (corrigido, em confirmação).
+- [x] Android: pipelines do Vulkan salvos em disco (compilação de shaders numa segunda execução 8,3 s -> 0,2 s); esperas pela GPU por quadro de umas 7 para 1-1,6 (framebuffers destruídos quando a GPU termina, profundidade auxiliar crescida uma vez, cópias de cor no lote aberto); janela limitada a 1920x1200 (apresentação 11 ms -> 2-7 ms); desenhos seguidos no mesmo alvo dividem uma passada de render (12/12/2026).
+- [ ] Android: velocidade cheia nas partidas. Sustentar `PES_FPS=30` (sobram 2-14 quadros acima de 40 ms a cada 10 s, trabalho do próprio jogo), depois 60. Em medição: clears dentro da passada seguinte; depois, quadros em paralelo em vez de uma espera por quadro.
+- [x] Android: a prioridade das threads de som funciona no Linux/Android (nice -16, confirmado no aparelho); a saída do aparelho nunca fica sem áudio.
+- [ ] Android: som limpo. Sobram buracos curtos na mixagem do próprio jogo nos momentos pesados: o renderizador de som da CRI (SPU) gasta uns 4 ms de cada bloco de 5,3 ms no tablet. Agora ele acorda quando o bloco é pedido, em vez de checar a cada 1 ms (em medição); depois, deixar o trabalho dele mais leve.
+- [ ] Android: controles na tela (direcional de 8 direções, painel de dribles, escondidos com controle físico conectado) confirmados jogando; um APK pronto; outros aparelhos e GPUs (Mali, Adreno mais antigas).
 - [ ] Linux.
 
 ---

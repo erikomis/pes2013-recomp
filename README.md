@@ -73,7 +73,7 @@ updated when the project status, supported game version or target platforms chan
 | Master League, Become a Legend, saving a career | ✅ create, save, load and play matches to the end (macOS, headless, 2026-11-15); 🧪 a whole season not yet |
 | Online, trophies | ❓ offline only, not tested |
 | Windows x64 (Vulkan) | 🧪 menus, training and matches at 60 fps, internal resolution up to 4K, SMAA and CAS sharpening (2026-11-27). Texture packs and HD faces (2026-11-28); no launcher yet. [Windows build and run guide](docs/WINDOWS.md) |
-| Android arm64 (Vulkan) | 🧪 boots, reaches the menus and plays matches, on one device only: Lenovo Idea Tab Pro Gen 2 (2026-12-12). 30-40 fps in matches (`PES_FPS=30` locks 30 at full game speed). A crash in Adreno's shader compiler is fixed and being confirmed. On-screen controls are new and being tested. No ready APK. [Android](#android-experimental) |
+| Android arm64 (Vulkan) | 🧪 boots, reaches the menus and plays matches, on one device only: Lenovo Idea Tab Pro Gen 2 (2026-12-12). Close to full speed in matches (GPU waits per frame cut from about 7 to 1-1.6; some frames still slow), sound with short holes at heavy moments; work under way. 720p with SMAA and 8x anisotropic filtering, texture packs, on-screen controls. A crash in Adreno's shader compiler is fixed and being confirmed. No ready APK. [Android](#android-experimental) |
 | Linux | ⏳ not planned yet |
 
 Details and next steps in [ROADMAP.md](ROADMAP.md).
@@ -109,19 +109,48 @@ Idea Tab Pro Gen 2 (TB390FU; Snapdragon SM8735P, Adreno 825 GPU, 12 GB RAM,
 Android 16). Other phones and tablets are untested, and so are other GPUs
 (Mali, older Adreno).
 
-- **Frame rate:** 30-40 fps in matches on that tablet, below the 60 the game
-  plays at, so the game slows down with it. `PES_FPS=30` locks every scene at
-  30 fps with two game steps per frame (the way the game plays its replays), so
-  matches keep their speed and the commentary its sync. Performance work is
-  under way.
+- **Frame rate:** close to full speed, not there yet. `PES_FPS=30` asks for
+  every scene at 30 fps with two game steps per frame (the way the game plays
+  its replays), so a match keeps its speed once 30 is held. In a match on
+  2026-12-12 most frames made it, but 2-14 frames per 10 s still took over
+  40 ms (more while a match loads its faces and kits); in those frames the time
+  is the game's own work, no longer waits on the GPU. Measured on the tablet
+  that day:
+  - Vulkan pipelines are kept on disk between sessions: shader compiles on a
+    second run went from 8.3 s to 0.2 s.
+  - Waits on the GPU per frame went from about 7 to 1-1.6: framebuffers are
+    destroyed once the GPU is done with them instead of after a wait, the
+    scratch depth target grows once to the largest size, and colour snapshots
+    join the open batch of draws.
+  - The window is capped at 1920x1200: presenting a frame went from 11 ms to
+    2-7 ms.
+  - Draws in a row into the same target share one render pass, which a tiled
+    mobile GPU needs.
+  - New, being measured: clears go inside the next render pass instead of
+    being separate commands, so the GPU clears its tiles on chip.
+- **Sound:** the device itself never runs dry; what is left are short holes in
+  the game's own mix at heavy moments.
+  - The game's audio threads (its mixer, the CRI sound threads and the CRI
+    sound renderer on SPU) now get a higher host priority on Android (it used
+    to do nothing there; confirmed on the device).
+  - CRI's sound renderer uses about 77% of one core in a match, about 4 ms for
+    every 5.3 ms audio block, and it was picking up each block with a 1 ms poll.
+    It is now woken the moment the block is requested. New, being measured.
+- **Picture:** 720p internal resolution, SMAA and 8x anisotropic filtering by
+  default. Texture packs (faces, ball, pitch, kits, crests) load on Android too.
+- **Fixed, being confirmed:** the picture did not come back after the app had
+  been in the background (Android destroys the window surface); it is now
+  recreated.
 - **Fixed, being confirmed:** Adreno's shader compiler crashed on some effects
   (seen during replays). The SPIR-V now goes through SPIRV-Tools' legalization
   and optimisation first, which removes the register arrays that crashed it.
-- **On-screen controls (new, being tested):** a floating stick, the four face
-  buttons (Pass, Long pass, Shoot, Through ball), R1 Sprint, R2 Dribble, L1/L2,
-  the d-pad, START/SELECT and a "Dribbles" pad that works as the right stick for
-  skill moves (a quick swipe is a flick). The eye at the top hides them. A
-  paired controller hides them and takes over.
+- **On-screen controls (being tested):** a floating stick (full speed at 70% of
+  its throw; past the rim it follows the thumb), the four face buttons (Pass,
+  Long pass, Shoot, Through ball), R1 Sprint, R2 Dribble, L1/L2, a round 8-way
+  d-pad with diagonals, START/SELECT and a "Dribbles" pad that works as the
+  right stick for skill moves (a quick swipe is a flick). The eye at the top
+  hides them. They show only while no physical controller is connected: a
+  controller paired mid-game hides them and takes player 1's port.
 - **No ready APK in the releases.** It is built from source with the scripts in
   `tools/android/` (`build.sh`, `package_apk.sh`, `push_data.sh`), which need
   the Android NDK r27. As on macOS and Windows, you supply your own game files.

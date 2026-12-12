@@ -73,7 +73,7 @@ atualizado quando mudar o estado do projeto, a versão do jogo suportada ou as p
 | Master League, Rumo ao Estrelato, salvar uma carreira | ✅ criar, salvar, carregar e jogar partidas até o fim (macOS, sem janela, 15/11/2026); 🧪 uma temporada inteira ainda não |
 | Online, troféus | ❓ só offline, não testado |
 | Windows x64 (Vulkan) | 🧪 menus, treino e partidas a 60 fps, resolução interna até 4K, SMAA e nitidez CAS (27/11/2026). Pacotes de texturas e rostos em HD (28/11/2026); ainda sem o launcher. [Guia para compilar e rodar no Windows](docs/WINDOWS.pt-BR.md) |
-| Android arm64 (Vulkan) | 🧪 abre, chega aos menus e joga partidas, num único aparelho: Lenovo Idea Tab Pro Gen 2 (12/12/2026). 30-40 fps nas partidas (`PES_FPS=30` trava em 30 na velocidade certa do jogo). Um crash no compilador de shaders da Adreno foi corrigido e está sendo confirmado. Controles na tela novos, em teste. Sem APK pronto. [Android](#android-experimental) |
+| Android arm64 (Vulkan) | 🧪 abre, chega aos menus e joga partidas, num único aparelho: Lenovo Idea Tab Pro Gen 2 (12/12/2026). Perto da velocidade cheia nas partidas (esperas pela GPU por quadro caíram de umas 7 para 1-1,6; alguns quadros ainda lentos), som com buracos curtos nos momentos pesados; trabalho em andamento. 720p com SMAA e filtro anisotrópico 8x, pacotes de texturas, controles na tela. Um crash no compilador de shaders da Adreno foi corrigido e está sendo confirmado. Sem APK pronto. [Android](#android-experimental) |
 | Linux | ⏳ ainda sem plano |
 
 Detalhes e próximos passos em [ROADMAP.pt-BR.md](ROADMAP.pt-BR.md). A lista de
@@ -111,20 +111,51 @@ Tab Pro Gen 2 (TB390FU; Snapdragon SM8735P, GPU Adreno 825, 12 GB de RAM,
 Android 16). Outros celulares e tablets não foram testados, nem outras GPUs
 (Mali, Adreno mais antigas).
 
-- **Taxa de quadros:** 30-40 fps nas partidas nesse tablet, abaixo dos 60 em que
-  o jogo roda, então o jogo fica mais lento junto. `PES_FPS=30` trava todas as
-  cenas em 30 fps com dois passos de jogo por quadro (como o jogo faz nos
-  replays), e a partida mantém a velocidade e a narração fica sincronizada. O
-  trabalho de desempenho está em andamento.
+- **Taxa de quadros:** perto da velocidade cheia, mas ainda não nela.
+  `PES_FPS=30` pede todas as cenas a 30 fps com dois passos de jogo por quadro
+  (como o jogo faz nos replays), e a partida mantém a velocidade quando os 30 se
+  sustentam. Numa partida em 12/12/2026 a maioria dos quadros ficou dentro, mas
+  2-14 quadros a cada 10 s ainda passaram de 40 ms (mais enquanto a partida
+  carrega faces e uniformes); nesses quadros o tempo é trabalho do próprio jogo,
+  não mais espera pela GPU. Medido no tablet nesse dia:
+  - Os pipelines do Vulkan ficam salvos em disco entre sessões: a compilação de
+    shaders numa segunda execução caiu de 8,3 s para 0,2 s.
+  - As esperas pela GPU por quadro caíram de umas 7 para 1-1,6: os framebuffers
+    são destruídos quando a GPU termina de usá-los, em vez de depois de uma
+    espera; o alvo de profundidade auxiliar cresce uma vez até o maior tamanho;
+    e as cópias de cor entram no lote de desenhos aberto.
+  - A janela fica limitada a 1920x1200: apresentar um quadro caiu de 11 ms para
+    2-7 ms.
+  - Desenhos seguidos no mesmo alvo dividem uma passada de render, o que uma GPU
+    de celular (por blocos) precisa.
+  - Novo, em medição: os clears vão para dentro da passada seguinte em vez de
+    serem comandos separados, e a GPU limpa os blocos na própria memória.
+- **Som:** a saída do aparelho nunca fica sem áudio; o que sobra são buracos
+  curtos na mixagem do próprio jogo nos momentos pesados.
+  - As threads de som do jogo (o mixer, as threads de som da CRI e o
+    renderizador de som da CRI na SPU) agora ganham prioridade maior no Android
+    (lá isso não fazia nada; confirmado no aparelho).
+  - O renderizador de som da CRI usa uns 77% de um núcleo numa partida, uns
+    4 ms a cada bloco de áudio de 5,3 ms, e pegava cada bloco checando a cada
+    1 ms. Agora ele é acordado na hora em que o bloco é pedido. Novo, em medição.
+- **Imagem:** resolução interna 720p, SMAA e filtro anisotrópico 8x por padrão.
+  Os pacotes de texturas (faces, bola, gramado, uniformes, escudos) também
+  carregam no Android.
+- **Corrigido, em confirmação:** a imagem não voltava depois que o app ia para
+  segundo plano (o Android destrói a superfície da janela); agora ela é
+  recriada.
 - **Corrigido, em confirmação:** o compilador de shaders da Adreno travava em
   alguns efeitos (visto nos replays). O SPIR-V agora passa antes pela
   legalização e otimização do SPIRV-Tools, que remove os vetores de
   registradores que causavam o crash.
-- **Controles na tela (novos, em teste):** analógico flutuante, os quatro botões
-  (Passe, Lançar, Chutar, Enfiada), R1 Correr, R2 Drible, L1/L2, direcional,
-  START/SELECT e um painel "Dribles" que funciona como o analógico direito para
-  os dribles (um deslize rápido é um toque no analógico). O olho no topo
-  esconde os controles. Um controle pareado esconde a tela e assume.
+- **Controles na tela (em teste):** analógico flutuante (velocidade máxima com
+  70% do curso; passando da borda ele acompanha o dedo), os quatro botões
+  (Passe, Lançar, Chutar, Enfiada), R1 Correr, R2 Drible, L1/L2, direcional
+  redondo de 8 direções com diagonais, START/SELECT e um painel "Dribles" que
+  funciona como o analógico direito para os dribles (um deslize rápido é um
+  toque no analógico). O olho no topo esconde os controles. Eles só aparecem
+  sem controle físico conectado: um controle pareado com o jogo aberto esconde
+  a tela e assume a vaga do jogador 1.
 - **Não há APK pronto nas releases.** Ela é compilada a partir do código com os
   scripts de `tools/android/` (`build.sh`, `package_apk.sh`, `push_data.sh`),
   que precisam do Android NDK r27. Como no macOS e no Windows, você usa os
