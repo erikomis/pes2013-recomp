@@ -8,7 +8,9 @@ Um porte nativo de **Pro Evolution Soccer 2013** (PS3, disco americano
 `BLUS31029`, atualizado para 01.04) para **macOS/arm64** e **Windows x64**, feito
 com recompilação estática: o código PowerPC e SPU do jogo é traduzido para C/C++ e
 compilado num executável nativo, com gráficos em Metal no Mac e em Vulkan no
-Windows. Não é um emulador.
+Windows. Não é um emulador. Uma build nativa experimental para **Android arm64**
+(Vulkan) também roda; foi testada num único tablet
+([Android](#android-experimental)).
 
 **Ele abre, mostra os menus em português e joga partidas completas**, a 60 fps
 estáveis no jogo (medido sem janela num Mac Apple Silicon, nos 1280×720 do jogo),
@@ -31,7 +33,8 @@ correções do toolkit feitas para os portes de inFAMOUS, Resistance e Deadpool.
 
 > [!WARNING]
 > **Alfa.** Roda no macOS em Apple Silicon e, experimental, no Windows x64
-> ([guia do Windows](docs/WINDOWS.pt-BR.md)). Master League e Rumo ao Estrelato já
+> ([guia do Windows](docs/WINDOWS.pt-BR.md)) e no Android arm64, testado num único
+> tablet ([Android](#android-experimental)). Master League e Rumo ao Estrelato já
 > foram testados sem janela no Mac; uma temporada inteira, os modos online e sessões
 > longas ainda não. O que falta está em [ROADMAP.pt-BR.md](ROADMAP.pt-BR.md).
 
@@ -70,6 +73,7 @@ atualizado quando mudar o estado do projeto, a versão do jogo suportada ou as p
 | Master League, Rumo ao Estrelato, salvar uma carreira | ✅ criar, salvar, carregar e jogar partidas até o fim (macOS, sem janela, 15/11/2026); 🧪 uma temporada inteira ainda não |
 | Online, troféus | ❓ só offline, não testado |
 | Windows x64 (Vulkan) | 🧪 menus, treino e partidas a 60 fps, resolução interna até 4K, SMAA e nitidez CAS (27/11/2026). Pacotes de texturas e rostos em HD (28/11/2026); ainda sem o launcher. [Guia para compilar e rodar no Windows](docs/WINDOWS.pt-BR.md) |
+| Android arm64 (Vulkan) | 🧪 abre, chega aos menus e joga partidas, num único aparelho: Lenovo Idea Tab Pro Gen 2 (12/12/2026). Algumas partidas fecham no driver Adreno da Qualcomm quando aparece um efeito novo; correção em andamento. Sem controles por toque, sem APK pronto. [Android](#android-experimental) |
 | Linux | ⏳ ainda sem plano |
 
 Detalhes e próximos passos em [ROADMAP.pt-BR.md](ROADMAP.pt-BR.md). A lista de
@@ -79,6 +83,8 @@ trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
 - Um Mac Apple Silicon (desenvolvido em 24 GB; a compilação precisa de uns 25 GB livres),
   ou um PC com Windows 10/11 x64 e GPU com Vulkan ([guia do Windows](docs/WINDOWS.pt-BR.md)).
+  Android (experimental): o Android NDK r27 para compilar, o aparelho e um
+  controle ([Android](#android-experimental)).
 - Sua própria cópia do PES 2013: a imagem do disco americano (`BLUS31029`), o PKG
   da atualização 01.04 e, se quiser, o Data Pack 6 e um Option File em formato de
   save de PS3.
@@ -96,6 +102,23 @@ tools/rebuild.sh                       # decifra, analisa, converte PPU/SPU/jobs
 No Windows são os scripts de `tools\windows\` (`install_deps.ps1`,
 `setup_toolkit.ps1`, `rebuild.ps1`, `run.ps1`); passo a passo em
 [docs/WINDOWS.pt-BR.md](docs/WINDOWS.pt-BR.md).
+
+### Android (experimental)
+
+Uma build nativa para Android arm64, com gráficos em Vulkan. Ela abre, chega aos
+menus e joga partidas, mas foi testada em **um único aparelho**: um Lenovo Idea
+Tab Pro Gen 2 (TB390FU; Snapdragon SM8735P, GPU Adreno 825, 12 GB de RAM,
+Android 16). Outros celulares e tablets não foram testados, nem outras GPUs
+(Mali, Adreno mais antigas).
+
+- **Problema conhecido, em correção:** no driver Adreno da Qualcomm algumas
+  partidas fecham quando aparece um efeito novo (visto durante replays). A causa
+  é o compilador de shaders do driver; a correção está em andamento.
+- **Ainda sem controles por toque:** é preciso um controle.
+- **Não há APK pronto nas releases.** Ela é compilada a partir do código com os
+  scripts de `tools/android/` (`build.sh`, `package_apk.sh`, `push_data.sh`),
+  que precisam do Android NDK r27. Como no macOS e no Windows, você usa os
+  arquivos da sua própria cópia do jogo.
 
 - As chaves de decifração ficam fora do repositório, em
   `~/Library/Application Support/pes13-recomp/keys/`. O `tools/env.sh` diz o que vai lá.

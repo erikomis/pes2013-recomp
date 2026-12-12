@@ -33,6 +33,10 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
   toolkit novo.
 - **Windows x64 (experimental, Vulkan):** menus, treino e partidas a 60 fps, resolução
   interna até 4K, SMAA e CAS (27/11/2026). [Guia do Windows](docs/WINDOWS.pt-BR.md)
+- **Android arm64 (experimental, Vulkan):** abre, chega aos menus e joga partidas,
+  testado num único aparelho (Lenovo Idea Tab Pro Gen 2, Adreno 825, 12/12/2026).
+  Algumas partidas fecham no driver Adreno quando aparece um efeito novo; correção
+  em andamento. [Android](README.pt-BR.md#android-experimental)
 - **Ainda não:** Linux, online.
 
 ---
@@ -204,6 +208,9 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
 - [ ] Windows: uniformes quebrados com `VK_DRAW_BATCH_ASYNC`/`PES_SPLIT_PRESENT` (desligados por padrão; causa em aberto).
 - [x] Windows: pacotes de texturas (`PS3_MODS`, o dump, relidos com o jogo aberto) e rostos em HD pelo Real-ESRGAN (28/11/2026).
 - [ ] Windows: o que ainda é só do Metal (FXAA, LUT de cor, grão, MetalFX, teclado virtual, escolha do dispositivo de áudio) e o launcher.
+- [x] Android arm64: build nativa em Vulkan com os scripts de `tools/android/` (NDK r27); abre, chega aos menus e joga partidas num Lenovo Idea Tab Pro Gen 2 (Snapdragon SM8735P, Adreno 825, Android 16), o único aparelho testado (12/12/2026).
+- [ ] Android: fecha em algumas partidas no driver Adreno quando aparece um efeito novo (visto durante replays); é o compilador de shaders do driver, correção em andamento.
+- [ ] Android: controles por toque (por enquanto é preciso um controle), um APK pronto, outros aparelhos e GPUs (Mali, Adreno mais antigas).
 - [ ] Linux.
 
 ---

@@ -8,7 +8,9 @@ A native port of **Pro Evolution Soccer 2013** (PS3, US disc `BLUS31029`,
 updated to 01.04) to **macOS/arm64** and **Windows x64**, built with static
 recompilation: the game's PowerPC and SPU code is translated to C/C++ and
 compiled into a native executable, with graphics on Metal on the Mac and on
-Vulkan on Windows. It is not an emulator.
+Vulkan on Windows. It is not an emulator. An experimental native **Android arm64**
+build (Vulkan) also runs; it has been tested on one tablet only
+([Android](#android-experimental)).
 
 **It boots, shows its menus in Portuguese and plays full matches**, at a steady
 60 fps in gameplay (headless measurement on Apple silicon, the game's 1280×720),
@@ -31,7 +33,8 @@ toolkit fixes made for the inFAMOUS, Resistance and Deadpool ports. See
 
 > [!WARNING]
 > **Alpha.** Runs on Apple-silicon macOS and, experimentally, on Windows x64
-> ([Windows guide](docs/WINDOWS.md)). Master League and Become a Legend have been
+> ([Windows guide](docs/WINDOWS.md)) and on Android arm64, tested on a single
+> tablet ([Android](#android-experimental)). Master League and Become a Legend have been
 > tested headless on the Mac; a whole season, online modes and long sessions have
 > not. What is missing is in [ROADMAP.md](ROADMAP.md).
 
@@ -70,6 +73,7 @@ updated when the project status, supported game version or target platforms chan
 | Master League, Become a Legend, saving a career | ✅ create, save, load and play matches to the end (macOS, headless, 2026-11-15); 🧪 a whole season not yet |
 | Online, trophies | ❓ offline only, not tested |
 | Windows x64 (Vulkan) | 🧪 menus, training and matches at 60 fps, internal resolution up to 4K, SMAA and CAS sharpening (2026-11-27). Texture packs and HD faces (2026-11-28); no launcher yet. [Windows build and run guide](docs/WINDOWS.md) |
+| Android arm64 (Vulkan) | 🧪 boots, reaches the menus and plays matches, on one device only: Lenovo Idea Tab Pro Gen 2 (2026-12-12). Some matches crash on Qualcomm's Adreno driver when a new effect appears; fix in progress. No touch controls, no ready APK. [Android](#android-experimental) |
 | Linux | ⏳ not planned yet |
 
 Details and next steps in [ROADMAP.md](ROADMAP.md).
@@ -78,6 +82,8 @@ Details and next steps in [ROADMAP.md](ROADMAP.md).
 
 - An Apple-silicon Mac (developed on 24 GB; the build needs about 25 GB free),
   or a Windows 10/11 x64 PC with a Vulkan GPU ([Windows guide](docs/WINDOWS.md)).
+  Android (experimental): the Android NDK r27 to build it, the device and a game
+  controller ([Android](#android-experimental)).
 - Your own copy of PES 2013: the US disc image (`BLUS31029`), the 01.04 update
   PKG and, if you want it, Data Pack 6 and an Option File in PS3 save format.
 - Xcode Command Line Tools, CMake, Ninja, SDL2 (Homebrew), Python 3.12.
@@ -94,6 +100,22 @@ tools/rebuild.sh                       # decrypt, analyse, lift PPU/SPU/jobs, bu
 On Windows it is the scripts in `tools\windows\` (`install_deps.ps1`,
 `setup_toolkit.ps1`, `rebuild.ps1`, `run.ps1`); step by step in
 [docs/WINDOWS.md](docs/WINDOWS.md).
+
+### Android (experimental)
+
+A native Android arm64 build, with graphics on Vulkan. It boots, reaches the
+menus and plays matches, but it has been tested on **one device only**: a Lenovo
+Idea Tab Pro Gen 2 (TB390FU; Snapdragon SM8735P, Adreno 825 GPU, 12 GB RAM,
+Android 16). Other phones and tablets are untested, and so are other GPUs
+(Mali, older Adreno).
+
+- **Known issue, being fixed:** on Qualcomm's Adreno driver some matches crash
+  when a new effect appears (seen during replays). The cause is the driver's
+  shader compiler; a fix is in progress.
+- **No touch controls yet:** you need a game controller.
+- **No ready APK in the releases.** It is built from source with the scripts in
+  `tools/android/` (`build.sh`, `package_apk.sh`, `push_data.sh`), which need
+  the Android NDK r27. As on macOS and Windows, you supply your own game files.
 
 - The decryption keys live outside the repository, in
   `~/Library/Application Support/pes13-recomp/keys/`. `tools/env.sh` says what

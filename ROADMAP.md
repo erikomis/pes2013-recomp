@@ -31,6 +31,10 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 - **Next:** the replay-start audio spike; a career mode test on the new toolkit.
 - **Windows x64 (experimental, Vulkan):** menus, training and matches at 60 fps,
   internal resolution up to 4K, SMAA and CAS (2026-11-27). [Windows guide](docs/WINDOWS.md)
+- **Android arm64 (experimental, Vulkan):** boots, reaches the menus and plays
+  matches, tested on one device only (Lenovo Idea Tab Pro Gen 2, Adreno 825,
+  2026-12-12). Some matches crash on the Adreno driver when a new effect appears;
+  fix in progress. [Android](README.md#android-experimental)
 - **Not yet:** Linux, online.
 
 ---
@@ -202,6 +206,9 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 - [ ] Windows: broken kits with `VK_DRAW_BATCH_ASYNC`/`PES_SPLIT_PRESENT` (off by default; cause open).
 - [x] Windows: texture packs (`PS3_MODS`, the dump, re-read while the game runs) and HD faces through Real-ESRGAN (2026-11-28).
 - [ ] Windows: what is still Metal-only (FXAA, colour LUT, grain, MetalFX, on-screen keyboard, audio device choice) and the launcher.
+- [x] Android arm64: native build on Vulkan with the scripts in `tools/android/` (NDK r27); boots, reaches the menus and plays matches on a Lenovo Idea Tab Pro Gen 2 (Snapdragon SM8735P, Adreno 825, Android 16), the only device tested (2026-12-12).
+- [ ] Android: crashes in some matches on the Adreno driver when a new effect appears (seen during replays); the driver's shader compiler, fix in progress.
+- [ ] Android: touch controls (a game controller is needed for now), a ready APK, other devices and GPUs (Mali, older Adreno).
 - [ ] Linux.
 
 ---
