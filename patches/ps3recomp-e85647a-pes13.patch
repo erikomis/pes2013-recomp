@@ -249,6 +249,56 @@ index b975293d412b776342f10d9f709fc5058258375b..2506883e200c92af92c2d7ce2ba9d792
  };
  
  /* selectany (a COMDAT "any": one definition kept, every object sees the same
+diff --git a/include/ps3emu/thread_name.h b/include/ps3emu/thread_name.h
+index da9c59280ab4560a109dc73f44e7358c6fe29a37..a5c7c0252c96cea8b4ead7e2c4669f6d360cf7f9 100644
+--- a/include/ps3emu/thread_name.h
++++ b/include/ps3emu/thread_name.h
+@@ -3,10 +3,10 @@
+  * "audio mix", ...), so a debugger, a profiler or a per-thread CPU table can
+  * tell the guest's PPU and SPU threads and the runtime's own threads apart.
+  *
+- * Windows only for now: SetThreadDescription (Windows 10 1607 and later) is
+- * looked up at run time, so older systems just skip it. Elsewhere it does
+- * nothing; pthread_setname_np needs _GNU_SOURCE on glibc before the first
+- * pthread.h, which a header included this late cannot promise.
++ * Windows: SetThreadDescription (Windows 10 1607 and later), looked up at run
++ * time, so older systems just skip it. macOS: pthread_setname_np. Linux and
++ * Android: prctl(PR_SET_NAME), 15 bytes kept, so `top -H` shows the name.
++ * Elsewhere it does nothing.
+  */
+ #ifndef PS3EMU_THREAD_NAME_H
+ #define PS3EMU_THREAD_NAME_H
+@@ -39,6 +39,30 @@ static inline void ps3_thread_name(const char* fmt, ...)
+     w[i] = 0;
+     set_desc(GetCurrentThread(), w);
+ }
++#elif defined(__APPLE__) || defined(__linux__)
++/* Darwin: pthread_setname_np names the caller and needs no feature macro.
++ * Linux and Android: prctl(PR_SET_NAME) names the caller without the
++ * _GNU_SOURCE pthread_setname_np needs on glibc; the kernel keeps 15 bytes. */
++#if defined(__APPLE__)
++#include <pthread.h>
++#else
++#include <sys/prctl.h>
++#endif
++
++static inline void ps3_thread_name(const char* fmt, ...)
++{
++    char s[64];
++    va_list ap;
++    va_start(ap, fmt);
++    vsnprintf(s, sizeof s, fmt, ap);
++    va_end(ap);
++#if defined(__APPLE__)
++    pthread_setname_np(s);
++#else
++    s[15] = '\0';
++    prctl(PR_SET_NAME, s, 0, 0, 0);
++#endif
++}
+ #else
+ static inline void ps3_thread_name(const char* fmt, ...) { (void)fmt; }
+ #endif
 diff --git a/libs/audio/audio_pace.h b/libs/audio/audio_pace.h
 index 73ca3472b9f90a0755d05e4d84e6e8717b3e8a50..98fab249beed52969c32f195dea5f0b685ab5915 100644
 --- a/libs/audio/audio_pace.h
