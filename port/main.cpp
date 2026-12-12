@@ -786,15 +786,29 @@ static void harness_guest_caller(uint32_t opd, uint64_t a0, uint64_t a1,
  * 60 steps a second in both: the main loop (func_00457330) does as many steps per drawn
  * frame as the interval's divisor (func_00E7816C). With 5 in all four entries a 30 fps
  * scene does one step per frame and draws each, so it keeps its speed and draws twice as
- * often. PES_FPS60=0 leaves the title's table alone. */
+ * often. PES_FPS60=0 leaves the title's table alone.
+ *
+ * PES_FPS=30 is the other way round, for a device that cannot hold 60: 2 in all four
+ * entries, so matches draw every second vblank and do two steps per drawn frame, as the
+ * title's replays already do. Below 60 the game then keeps its speed (and the commentary
+ * and crowd their sync) instead of slowing down with the frame rate. PES_FPS=60 is the
+ * default above, PES_FPS=title the same as PES_FPS60=0. */
 static void fps60_table(void)
 {
+    const char* f = getenv("PES_FPS");
     const char* e = getenv("PES_FPS60");
-    if (e && e[0] == '0') return;
+    const bool fps30 = f && strcmp(f, "30") == 0;
+    if (f && strcmp(f, "title") == 0) return;
+    if (!fps30 && e && e[0] == '0') return;
     static const unsigned char want[16] = { 0,0,0,5, 0,0,0,2, 0,0,0,5, 0,0,0,2 };
     unsigned char* t = vm_base + 0x01940730u;
     if (memcmp(t, want, sizeof want) != 0) {
         fprintf(stderr, "[fps60] the mode table is not the 01.04 one; left alone\n");
+        return;
+    }
+    if (fps30) {
+        t[3] = t[7] = t[11] = t[15] = 2;
+        printf("[fps60] every scene at 30 fps, two steps per frame (PES_FPS=30)\n");
         return;
     }
     t[7] = 5;
