@@ -81,6 +81,7 @@ it as `VAR=value`, like `tools/run.sh`:
 | `PES_ESRGAN=<realesrgan-ncnn-vulkan.exe>` | HD faces: the dump, the `faces-hd` pack and the watcher that fills it (see below) |
 | `PS3_VSYNC=1` | Wait for the display (FIFO); default is MAILBOX, which never blocks and does not tear |
 | `VK_DRAW_BATCH=0` | One submit and wait per draw, as before (default `1`; without it, about half the frame rate) |
+| `VK_RP_MERGE=0` | One render pass and one full barrier per draw, as before (default on: draws in a row into the same target share a pass) |
 | `VK_DRAW_BATCH_ASYNC=1`, `PES_SPLIT_PRESENT=1` | Batches and presents that do not wait for the GPU. Off by default: with them on, players' kits broke in about half the matches at 4K internal |
 | `PES_EVENTS=0`, `PS3_PAD_SPEAKER=0`, `PS3_PAD_LIGHT=#rrggbb` | The DualSense match effects, as on macOS |
 | `PS3_VERBOSE=1` | The full runtime log (very large) |
@@ -179,6 +180,13 @@ Closing the window ends the game, after a save in progress finishes.
   still open.
 - SMAA and CAS (`PS3_AA=smaa PS3_SHARPEN=0.3`), drawn with the engine
   backend's own pipelines: 57-60 fps at 1x and at 4K internal, edges smoothed.
+- Render pass merging (`VK_RP_MERGE`, on by default): each draw used to open
+  its own render pass behind a full barrier, about 800 a frame on the pre-match
+  line-up screens. Draws in a row into the same target now share one. At 1440p
+  internal: menus and team selection 49-51 fps to 59-60, crests and loading
+  30-48 to 55-60, line-up screens 34-43 to 46-60, the match 60 with about 20%
+  less CPU. Tunnel, walk-out, line-up and match captures with it on and off
+  show the same faces, kits and overlays.
 
 ## HD faces
 
