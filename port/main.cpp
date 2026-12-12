@@ -41,6 +41,7 @@
  * passthrough to <windows.h>; off Windows the toolkit's shim supplies the same
  * names over pthreads and mmap, so the call sites below are written once. */
 #include "win32_compat.h"
+#include "ps3emu/thread_name.h"   /* names host threads for top/ps */
 
 #include <stdint.h>
 #include <stdio.h>
@@ -592,6 +593,7 @@ static void frame_clock_wait(int us)
 
 static DWORD WINAPI frame_clock(LPVOID)
 {
+    ps3_thread_name("rsx clock");
     const char* title = getenv("PS3_TITLE");
     if (!title || !*title) title = "ps3recomp";
 
@@ -983,6 +985,7 @@ int main(int argc, char** argv)
         pthread_attr_setstacksize(&attr, 256u * 1024u * 1024u);
         pthread_t th;
         auto body = [](void* a) -> void* {
+            ps3_thread_name("ppu boot");
             boot_args* b = (boot_args*)a;
             b->rc = ppu_run(b->entry, b->stack_top);
             return nullptr;

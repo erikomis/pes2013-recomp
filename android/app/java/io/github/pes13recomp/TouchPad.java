@@ -58,15 +58,22 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         void move(float x, float y) {
             float dx = x - cx, dy = y - cy;
             float d = (float) Math.sqrt(dx * dx + dy * dy);
-            if (d > radius) { dx = dx * radius / d; dy = dy * radius / d; }
+            // Past the rim the base is dragged along, so turning back does not
+            // first have to travel the whole way to the old centre.
+            if (d > radius) {
+                float pull = (d - radius) / d;
+                cx += dx * pull; cy += dy * pull;
+                dx = x - cx; dy = y - cy; d = radius;
+            }
             kx = cx + dx; ky = cy + dy;
             float nx = dx / radius, ny = dy / radius;
-            float m = (float) Math.sqrt(nx * nx + ny * ny);
-            final float dead = 0.12f;      // a resting thumb is not a push
+            float m = d / radius;
+            final float dead = 0.10f;      // a resting thumb is not a push
+            final float full = 0.70f;      // full speed well before the rim
             if (m < dead) { ax = ay = 0; return; }
-            float s = (m - dead) / (1f - dead) / m;
-            ax = Math.round(nx * s * 32767f);
-            ay = Math.round(ny * s * 32767f);
+            float k = Math.min(1f, (m - dead) / (full - dead));
+            ax = Math.round(nx / m * k * 32767f);
+            ay = Math.round(ny / m * k * 32767f);
         }
     }
 
@@ -88,6 +95,11 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     };
     private final Btn eye = new Btn(-1, "◉", "", Color.WHITE);
     private final Stick left = new Stick(), dribble = new Stick();
+    /** The d-pad is one round pad: the angle from its centre picks one of eight
+     * directions (diagonals press two arms), and the thumb can roll around it. */
+    private float padX, padY, padR, padArm;
+    private int padPointer = -1, padBits;
+    private static final int PAD_MASK = (1 << UP) | (1 << DOWN) | (1 << LEFT) | (1 << RIGHT);
     private final int[] owner = new int[32];   // pointer id holding each button, -1 if none
     private int pressed;                         // bits, L2/R2 included
     private boolean hidden, physical, attached;
@@ -163,11 +175,12 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         place(R2, fx - 25f * u, fy - 9f * u, 7.5f * u);
         place(L1, 9f * u, 9f * u, 5.5f * u);
         place(L2, 22f * u, 9f * u, 5.5f * u);
-        float dx = 15.5f * u, dy = 31f * u, dg = 6.3f * u, dr = 4.6f * u;
+        float dx = 16.5f * u, dy = 29f * u, dg = 7f * u, dr = 5f * u;
         place(UP, dx, dy - dg, dr);
         place(DOWN, dx, dy + dg, dr);
         place(LEFT, dx - dg, dy, dr);
         place(RIGHT, dx + dg, dy, dr);
+        padX = dx; padY = dy; padArm = dg; padR = dg + dr * 1.25f;
         place(BACK, w / 2f - 14f * u, 6f * u, 4.5f * u);
         place(START, w / 2f + 14f * u, 6f * u, 4.5f * u);
         eye.cx = w / 2f; eye.cy = 6f * u; eye.r = 4f * u;
@@ -197,6 +210,10 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         if (hidden) return;
         drawStick(c, left, "");
         drawStick(c, dribble, "Dribles");
+        fill.setColor(Color.argb(0x30, 0, 0, 0));
+        c.drawCircle(padX, padY, padR, fill);
+        stroke.setColor(Color.argb(0x60, 255, 255, 255));
+        c.drawCircle(padX, padY, padR, stroke);
         for (Btn b : btns) drawButton(c, b, 0x70, isDown(b.bit));
     }
 
@@ -274,8 +291,13 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
             return;
         }
         if (hidden) return;
+        if (padPointer < 0 && inPad(x, y)) {
+            padPointer = pid;
+            padMove(x, y);
+            return;
+        }
         for (Btn b : btns)
-            if (b.hit(x, y, 1.15f)) {
+            if (((1 << b.bit) & PAD_MASK) == 0 && b.hit(x, y, 1.15f)) {
                 press(b.bit, pid);
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 return;
@@ -291,12 +313,14 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     private void moved(int pid, float x, float y) {
         if (pid == left.pointer) { left.move(x, y); return; }
         if (pid == dribble.pointer) { dribble.move(x, y); return; }
+        if (pid == padPointer) { padMove(x, y); return; }
         // A finger held on the d-pad or the face buttons slides to the next one.
         int held = -1;
         for (int bit = 0; bit < 32; bit++) if (owner[bit] == pid) held = bit;
         if (held < 0 || held == R1 || held == R2 || held == L1 || held == L2) return;
         for (Btn b : btns)
-            if (b.bit != held && b.bit != R1 && b.bit != R2 && b.hit(x, y, 1.0f)) {
+            if (b.bit != held && b.bit != R1 && b.bit != R2 && ((1 << b.bit) & PAD_MASK) == 0
+                    && b.hit(x, y, 1.0f)) {
                 release(held);
                 press(b.bit, pid);
                 return;
@@ -306,7 +330,36 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     private void up(int pid) {
         if (pid == left.pointer) left.reset();
         if (pid == dribble.pointer) dribble.reset();
+        if (pid == padPointer) { padPointer = -1; padSet(0); }
         for (int bit = 0; bit < 32; bit++) if (owner[bit] == pid) release(bit);
+    }
+
+    private boolean inPad(float x, float y) {
+        float dx = x - padX, dy = y - padY;
+        return dx * dx + dy * dy <= padR * padR;
+    }
+
+    /** Eight 45-degree sectors; the centre (a quarter of the arm) is neutral.
+     * Once held, the thumb keeps the pad even when it slides off the rim. */
+    private void padMove(float x, float y) {
+        float dx = x - padX, dy = y - padY;
+        int bits = 0;
+        if (dx * dx + dy * dy > padArm * padArm * 0.0625f) {
+            final float t = 2.414f;            // tan(67.5 deg)
+            float ax = Math.abs(dx), ay = Math.abs(dy);
+            if (dx > 0 && ay < t * ax) bits |= 1 << RIGHT;
+            if (dx < 0 && ay < t * ax) bits |= 1 << LEFT;
+            if (dy > 0 && ax < t * ay) bits |= 1 << DOWN;
+            if (dy < 0 && ax < t * ay) bits |= 1 << UP;
+        }
+        padSet(bits);
+    }
+
+    private void padSet(int bits) {
+        if (bits == padBits) return;
+        if (bits != 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        padBits = bits;
+        pressed = (pressed & ~PAD_MASK) | bits;
     }
 
     private void press(int bit, int pid) { owner[bit] = pid; pressed |= 1 << bit; }
@@ -315,6 +368,7 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     private void releaseAll() {
         java.util.Arrays.fill(owner, -1);
         pressed = 0;
+        padPointer = -1; padBits = 0;
         left.reset();
         dribble.reset();
         send();

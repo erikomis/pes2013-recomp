@@ -198,6 +198,7 @@ void pes_android_setup(int* argc, char*** argv)
     /* Adreno's shader compiler can crash in vkCreateGraphicsPipelines: the
      * pair that killed a run is skipped on the next one (rsx_vulkan_backend.c). */
     set_default("PS3RECOMP_VK_PIPE_GUARD", r + "/cache/pipeguard");
+    set_default("PS3RECOMP_VK_PIPELINE_CACHE", r + "/cache/vk_pipelines.bin");
     set_default("PS3_MODS_DIR", r + "/mods");
     if (exists(r + "/dev_flash/sys")) set_default("PS3_DEV_FLASH", r + "/dev_flash");
     /* tools/run.sh */
@@ -205,10 +206,15 @@ void pes_android_setup(int* argc, char*** argv)
     set_default("PS3_LANG", "PT");
     set_default("PS3_VERBOSE", "0");
     set_default("AUDIO_ELASTIC", "16");
-    set_default("PS3_PPU_BOOST_BELOW", "450");
+    /* Linux: the boost is a nice of PS3_BOOST_NICE (default -16, Android's
+     * THREAD_PRIORITY_AUDIO). 610 adds SdProcessThread (607) and
+     * cri_adxm_vsync (500) to the mixer threads; 101 boosts the CRI sound SPU group. */
+    set_default("PS3_PPU_BOOST_BELOW", "610");
+    set_default("PS3_SPU_BOOST_BELOW", "101");
     set_default("PS3_RES_SCALE_SMALL", "native");
     set_default("PS3_RES_SCALE_NEAREST", "linear");
-    set_default("PS3_ANISO", "4");
+    set_default("PS3_ANISO", "8");
+    set_default("PS3_AA", "smaa");      /* 720p internal, SMAA, 8x anisotropic: the owner's choice */
     /* tools/windows/run.ps1: the Vulkan backend with a window and the guest's
      * own programs (the shared draw engine), draws batched per submission. */
     set_default("PS3RECOMP_VK_WINDOW", "1");
