@@ -1,0 +1,106 @@
+/*
+ * On-screen controls (Android): TouchPad.java draws them over the game and
+ * sends their state here; this file turns it into an SDL virtual game
+ * controller. cellPad reads SDL controllers already, so the game sees an
+ * ordinary pad, on the first free port.
+ *
+ * The state is plain atomics written by the UI thread. SDL asks for it in the
+ * controller's Update callback, on the thread that polls the pads, so every
+ * SDL call on the joystick happens there. Attaching waits until cellPad has
+ * started SDL's game controller subsystem (TouchPad retries).
+ *
+ * Buttons are SDL_GameControllerButton bits (A = cross, B = circle, X =
+ * square, Y = triangle, ...). Axes: left x/y, right x/y (-32768..32767),
+ * triggers L2/R2 (0..32767).
+ */
+#ifdef __ANDROID__
+#include <SDL.h>
+#include <jni.h>
+#include <atomic>
+#include <cstdio>
+
+namespace {
+
+std::atomic<uint32_t> s_buttons{0};
+std::atomic<int16_t>  s_axes[SDL_CONTROLLER_AXIS_MAX];
+std::atomic<int>      s_instance{-1};   /* SDL_JoystickID while attached */
+
+void SDLCALL touch_update(void*)
+{
+    const int id = s_instance.load();
+    SDL_Joystick* js = id >= 0 ? SDL_JoystickFromInstanceID(id) : nullptr;
+    if (!js) return;
+    const uint32_t b = s_buttons.load();
+    for (int i = 0; i < SDL_CONTROLLER_BUTTON_DPAD_RIGHT + 1; i++)
+        SDL_JoystickSetVirtualButton(js, i, (b >> i) & 1u);
+    for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++)
+        SDL_JoystickSetVirtualAxis(js, a, s_axes[a].load());
+}
+
+/* The device index of our controller now (indices move as devices come and go). */
+int touch_device_index()
+{
+    const int id = s_instance.load();
+    if (id < 0) return -1;
+    const int n = SDL_NumJoysticks();
+    for (int i = 0; i < n; i++)
+        if (SDL_JoystickGetDeviceInstanceID(i) == id) return i;
+    return -1;
+}
+
+}  // namespace
+
+extern "C" {
+
+/* 1 = attached (or already), 0 = SDL not ready yet: try again later. */
+JNIEXPORT jint JNICALL Java_io_github_pes13recomp_TouchPad_nativeAttach(JNIEnv*, jclass)
+{
+    if (s_instance.load() >= 0) return 1;
+    if (!SDL_WasInit(SDL_INIT_GAMECONTROLLER)) return 0;
+    SDL_VirtualJoystickDesc d;
+    SDL_zero(d);
+    d.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+    d.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+    d.naxes = SDL_CONTROLLER_AXIS_MAX;
+    d.nbuttons = SDL_CONTROLLER_BUTTON_DPAD_RIGHT + 1;
+    /* Every button up to the d-pad and every axis, so SDL's virtual mapping
+     * numbers them like the SDL_GameController enums. */
+    d.button_mask = (1u << (SDL_CONTROLLER_BUTTON_DPAD_RIGHT + 1)) - 1u;
+    d.axis_mask = (1u << SDL_CONTROLLER_AXIS_MAX) - 1u;
+    d.name = "Controle na tela";
+    d.Update = touch_update;
+    const int idx = SDL_JoystickAttachVirtualEx(&d);
+    if (idx < 0) {
+        fprintf(stderr, "[touch] virtual controller: %s\n", SDL_GetError());
+        return 0;
+    }
+    s_instance.store(SDL_JoystickGetDeviceInstanceID(idx));
+    fprintf(stderr, "[touch] on-screen controller attached (instance %d)\n", s_instance.load());
+    return 1;
+}
+
+/* A physical controller took over: the on-screen one goes away. */
+JNIEXPORT void JNICALL Java_io_github_pes13recomp_TouchPad_nativeDetach(JNIEnv*, jclass)
+{
+    const int idx = touch_device_index();
+    s_buttons.store(0);
+    for (auto& a : s_axes) a.store(0);
+    if (idx >= 0) SDL_JoystickDetachVirtual(idx);
+    if (s_instance.exchange(-1) >= 0) fprintf(stderr, "[touch] on-screen controller detached\n");
+}
+
+JNIEXPORT void JNICALL Java_io_github_pes13recomp_TouchPad_nativeState(
+    JNIEnv*, jclass, jint buttons, jint lx, jint ly, jint rx, jint ry, jint l2, jint r2)
+{
+    auto clamp = [](jint v, int lo) { return (int16_t)(v < lo ? lo : v > 32767 ? 32767 : v); };
+    s_axes[SDL_CONTROLLER_AXIS_LEFTX].store(clamp(lx, -32768));
+    s_axes[SDL_CONTROLLER_AXIS_LEFTY].store(clamp(ly, -32768));
+    s_axes[SDL_CONTROLLER_AXIS_RIGHTX].store(clamp(rx, -32768));
+    s_axes[SDL_CONTROLLER_AXIS_RIGHTY].store(clamp(ry, -32768));
+    s_axes[SDL_CONTROLLER_AXIS_TRIGGERLEFT].store(clamp(l2, 0));
+    s_axes[SDL_CONTROLLER_AXIS_TRIGGERRIGHT].store(clamp(r2, 0));
+    s_buttons.store((uint32_t)buttons);
+}
+
+}  // extern "C"
+#endif

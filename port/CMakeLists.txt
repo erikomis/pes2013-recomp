@@ -200,7 +200,7 @@ if(ANDROID)
     # Android: the game is libmain.so, which SDLActivity loads after libSDL2.so
     # and enters through SDL_main (android/). pes_android.cpp sets up the
     # folders, the environment and the log that tools/run.sh provides elsewhere.
-    add_library(${PROJECT_NAME} SHARED ${PES_PORT_SOURCES} pes_android.cpp)
+    add_library(${PROJECT_NAME} SHARED ${PES_PORT_SOURCES} pes_android.cpp pes_touch.cpp)
     set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME main)
     target_link_libraries(${PROJECT_NAME} PRIVATE SDL2::SDL2 log android)
     # Android 15 devices may use 16 KB pages: every LOAD segment must be aligned to it.
