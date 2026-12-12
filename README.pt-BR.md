@@ -1,4 +1,4 @@
-# PES 2013 — recompilação estática para PC (macOS e Windows)
+# PES 2013 — recompilação estática para macOS, Windows e Android (experimental)
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
@@ -73,7 +73,7 @@ atualizado quando mudar o estado do projeto, a versão do jogo suportada ou as p
 | Master League, Rumo ao Estrelato, salvar uma carreira | ✅ criar, salvar, carregar e jogar partidas até o fim (macOS, sem janela, 15/11/2026); 🧪 uma temporada inteira ainda não |
 | Online, troféus | ❓ só offline, não testado |
 | Windows x64 (Vulkan) | 🧪 menus, treino e partidas a 60 fps, resolução interna até 4K, SMAA e nitidez CAS (27/11/2026). Pacotes de texturas e rostos em HD (28/11/2026); ainda sem o launcher. [Guia para compilar e rodar no Windows](docs/WINDOWS.pt-BR.md) |
-| Android arm64 (Vulkan) | 🧪 abre, chega aos menus e joga partidas, num único aparelho: Lenovo Idea Tab Pro Gen 2 (12/12/2026). Algumas partidas fecham no driver Adreno da Qualcomm quando aparece um efeito novo; correção em andamento. Sem controles por toque, sem APK pronto. [Android](#android-experimental) |
+| Android arm64 (Vulkan) | 🧪 abre, chega aos menus e joga partidas, num único aparelho: Lenovo Idea Tab Pro Gen 2 (12/12/2026). 30-40 fps nas partidas (`PES_FPS=30` trava em 30 na velocidade certa do jogo). Um crash no compilador de shaders da Adreno foi corrigido e está sendo confirmado. Controles na tela novos, em teste. Sem APK pronto. [Android](#android-experimental) |
 | Linux | ⏳ ainda sem plano |
 
 Detalhes e próximos passos em [ROADMAP.pt-BR.md](ROADMAP.pt-BR.md). A lista de
@@ -83,8 +83,8 @@ trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
 - Um Mac Apple Silicon (desenvolvido em 24 GB; a compilação precisa de uns 25 GB livres),
   ou um PC com Windows 10/11 x64 e GPU com Vulkan ([guia do Windows](docs/WINDOWS.pt-BR.md)).
-  Android (experimental): o Android NDK r27 para compilar, o aparelho e um
-  controle ([Android](#android-experimental)).
+  Android (experimental): o Android NDK r27 para compilar e o aparelho; o controle
+  é opcional ([Android](#android-experimental)).
 - Sua própria cópia do PES 2013: a imagem do disco americano (`BLUS31029`), o PKG
   da atualização 01.04 e, se quiser, o Data Pack 6 e um Option File em formato de
   save de PS3.
@@ -111,10 +111,20 @@ Tab Pro Gen 2 (TB390FU; Snapdragon SM8735P, GPU Adreno 825, 12 GB de RAM,
 Android 16). Outros celulares e tablets não foram testados, nem outras GPUs
 (Mali, Adreno mais antigas).
 
-- **Problema conhecido, em correção:** no driver Adreno da Qualcomm algumas
-  partidas fecham quando aparece um efeito novo (visto durante replays). A causa
-  é o compilador de shaders do driver; a correção está em andamento.
-- **Ainda sem controles por toque:** é preciso um controle.
+- **Taxa de quadros:** 30-40 fps nas partidas nesse tablet, abaixo dos 60 em que
+  o jogo roda, então o jogo fica mais lento junto. `PES_FPS=30` trava todas as
+  cenas em 30 fps com dois passos de jogo por quadro (como o jogo faz nos
+  replays), e a partida mantém a velocidade e a narração fica sincronizada. O
+  trabalho de desempenho está em andamento.
+- **Corrigido, em confirmação:** o compilador de shaders da Adreno travava em
+  alguns efeitos (visto nos replays). O SPIR-V agora passa antes pela
+  legalização e otimização do SPIRV-Tools, que remove os vetores de
+  registradores que causavam o crash.
+- **Controles na tela (novos, em teste):** analógico flutuante, os quatro botões
+  (Passe, Lançar, Chutar, Enfiada), R1 Correr, R2 Drible, L1/L2, direcional,
+  START/SELECT e um painel "Dribles" que funciona como o analógico direito para
+  os dribles (um deslize rápido é um toque no analógico). O olho no topo
+  esconde os controles. Um controle pareado esconde a tela e assume.
 - **Não há APK pronto nas releases.** Ela é compilada a partir do código com os
   scripts de `tools/android/` (`build.sh`, `package_apk.sh`, `push_data.sh`),
   que precisam do Android NDK r27. Como no macOS e no Windows, você usa os

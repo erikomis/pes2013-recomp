@@ -1,4 +1,4 @@
-# PES 2013 — static recompilation for PC (macOS and Windows)
+# PES 2013 — static recompilation for macOS, Windows and Android (experimental)
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
@@ -73,7 +73,7 @@ updated when the project status, supported game version or target platforms chan
 | Master League, Become a Legend, saving a career | ✅ create, save, load and play matches to the end (macOS, headless, 2026-11-15); 🧪 a whole season not yet |
 | Online, trophies | ❓ offline only, not tested |
 | Windows x64 (Vulkan) | 🧪 menus, training and matches at 60 fps, internal resolution up to 4K, SMAA and CAS sharpening (2026-11-27). Texture packs and HD faces (2026-11-28); no launcher yet. [Windows build and run guide](docs/WINDOWS.md) |
-| Android arm64 (Vulkan) | 🧪 boots, reaches the menus and plays matches, on one device only: Lenovo Idea Tab Pro Gen 2 (2026-12-12). Some matches crash on Qualcomm's Adreno driver when a new effect appears; fix in progress. No touch controls, no ready APK. [Android](#android-experimental) |
+| Android arm64 (Vulkan) | 🧪 boots, reaches the menus and plays matches, on one device only: Lenovo Idea Tab Pro Gen 2 (2026-12-12). 30-40 fps in matches (`PES_FPS=30` locks 30 at full game speed). A crash in Adreno's shader compiler is fixed and being confirmed. On-screen controls are new and being tested. No ready APK. [Android](#android-experimental) |
 | Linux | ⏳ not planned yet |
 
 Details and next steps in [ROADMAP.md](ROADMAP.md).
@@ -82,8 +82,8 @@ Details and next steps in [ROADMAP.md](ROADMAP.md).
 
 - An Apple-silicon Mac (developed on 24 GB; the build needs about 25 GB free),
   or a Windows 10/11 x64 PC with a Vulkan GPU ([Windows guide](docs/WINDOWS.md)).
-  Android (experimental): the Android NDK r27 to build it, the device and a game
-  controller ([Android](#android-experimental)).
+  Android (experimental): the Android NDK r27 to build it and the device; a game
+  controller is optional ([Android](#android-experimental)).
 - Your own copy of PES 2013: the US disc image (`BLUS31029`), the 01.04 update
   PKG and, if you want it, Data Pack 6 and an Option File in PS3 save format.
 - Xcode Command Line Tools, CMake, Ninja, SDL2 (Homebrew), Python 3.12.
@@ -109,10 +109,19 @@ Idea Tab Pro Gen 2 (TB390FU; Snapdragon SM8735P, Adreno 825 GPU, 12 GB RAM,
 Android 16). Other phones and tablets are untested, and so are other GPUs
 (Mali, older Adreno).
 
-- **Known issue, being fixed:** on Qualcomm's Adreno driver some matches crash
-  when a new effect appears (seen during replays). The cause is the driver's
-  shader compiler; a fix is in progress.
-- **No touch controls yet:** you need a game controller.
+- **Frame rate:** 30-40 fps in matches on that tablet, below the 60 the game
+  plays at, so the game slows down with it. `PES_FPS=30` locks every scene at
+  30 fps with two game steps per frame (the way the game plays its replays), so
+  matches keep their speed and the commentary its sync. Performance work is
+  under way.
+- **Fixed, being confirmed:** Adreno's shader compiler crashed on some effects
+  (seen during replays). The SPIR-V now goes through SPIRV-Tools' legalization
+  and optimisation first, which removes the register arrays that crashed it.
+- **On-screen controls (new, being tested):** a floating stick, the four face
+  buttons (Pass, Long pass, Shoot, Through ball), R1 Sprint, R2 Dribble, L1/L2,
+  the d-pad, START/SELECT and a "Dribbles" pad that works as the right stick for
+  skill moves (a quick swipe is a flick). The eye at the top hides them. A
+  paired controller hides them and takes over.
 - **No ready APK in the releases.** It is built from source with the scripts in
   `tools/android/` (`build.sh`, `package_apk.sh`, `push_data.sh`), which need
   the Android NDK r27. As on macOS and Windows, you supply your own game files.

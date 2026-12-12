@@ -10,8 +10,9 @@
   "status": "released",
   "targets": [
     "macOS",
-    "Windows"
+    "Windows",
+    "Android"
   ],
   "toolchain": "ps3recomp",
-  "notes": "Public alpha for Apple silicon Macs, experimental on Windows x64 (Vulkan). Full matches, Master League and Become a Legend work on the Mac; a whole season, online modes and long sessions have not been tested."
+  "notes": "Public alpha for Apple silicon Macs, experimental on Windows x64 (Vulkan) and on Android arm64 (Vulkan, tested on one Adreno 825 tablet). Full matches, Master League and Become a Legend work on the Mac; a whole season, online modes and long sessions have not been tested."
 }
