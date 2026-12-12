@@ -128,7 +128,7 @@ unsigned cellGcm_flip_request_count(void);
  * backend-agnostic. D3D12 does not run the shared register-file draw engine
  * this title needs (the screen stays black), so a Windows build without Vulkan
  * only boots. */
-#if defined(_WIN32) && defined(PS3RECOMP_RSX_VULKAN)
+#if (defined(_WIN32) || defined(__ANDROID__)) && defined(PS3RECOMP_RSX_VULKAN)
 extern "C" int  rsx_vulkan_backend_init(uint32_t w, uint32_t h, const char* title);
 extern "C" void rsx_vulkan_backend_present(void);
 extern "C" int  rsx_vulkan_backend_pump_messages(void);
@@ -802,8 +802,20 @@ static void fps60_table(void)
     printf("[fps60] 30 fps scenes drawn at 60 (PES_FPS60=0 for the title's own pacing)\n");
 }
 
+#ifdef __ANDROID__
+/* SDLActivity enters libmain.so through SDL_main (C linkage). pes_android.cpp
+ * makes the folders, the log and the environment tools/run.sh makes elsewhere,
+ * and hands back the argv run.sh would pass. */
+extern "C" int SDL_main(int argc, char** argv);
+void pes_android_setup(int* argc, char*** argv);
+#define main SDL_main
+#endif
+
 int main(int argc, char** argv)
 {
+#ifdef __ANDROID__
+    pes_android_setup(&argc, &argv);
+#endif
 #ifdef __APPLE__
     /* A game, not background work: new threads inherit this. By default macOS lets a
      * thread that is not saturating a core drift to the efficiency cores and low clocks,
@@ -942,6 +954,31 @@ int main(int argc, char** argv)
         }
         WaitForSingleObject(th, INFINITE);
         CloseHandle(th);
+        rc = ba.rc;
+    }
+#elif defined(__ANDROID__)
+    /* SDL_main runs on a Java thread with a small stack; lifted code recurses
+     * on the host stack as deep as the guest does. Its own thread, with the
+     * 256 MB every other guest thread gets (mapped, committed as used). */
+    {
+        struct boot_args { uint32_t entry; uint32_t stack_top; int rc; };
+        static boot_args ba;
+        ba.entry = entry; ba.stack_top = STACK_TOP; ba.rc = 0;
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 256u * 1024u * 1024u);
+        pthread_t th;
+        auto body = [](void* a) -> void* {
+            boot_args* b = (boot_args*)a;
+            b->rc = ppu_run(b->entry, b->stack_top);
+            return nullptr;
+        };
+        if (pthread_create(&th, &attr, body, &ba) != 0) {
+            fprintf(stderr, "[boot] could not start the guest thread\n");
+            return 1;
+        }
+        pthread_attr_destroy(&attr);
+        pthread_join(th, nullptr);
         rc = ba.rc;
     }
 #else

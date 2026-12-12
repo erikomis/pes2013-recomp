@@ -183,18 +183,31 @@ elseif(PORT_ENABLE_SPU)
     endif()
 endif()
 
-add_executable(${PROJECT_NAME}
+set(PES_PORT_SOURCES
     main.cpp
     stubs.cpp
     pes_leagues.cpp
     pes_ml.cpp
     pes_memsnap.cpp
+    pes_vmprobe.cpp
     pes_events.cpp
     ${PS3RECOMP_SCAFFOLD}
     ${HLE_NID_TABLE}
     ${RECOMP_SOURCES}
     ${SPU_SOURCES}
 )
+if(ANDROID)
+    # Android: the game is libmain.so, which SDLActivity loads after libSDL2.so
+    # and enters through SDL_main (android/). pes_android.cpp sets up the
+    # folders, the environment and the log that tools/run.sh provides elsewhere.
+    add_library(${PROJECT_NAME} SHARED ${PES_PORT_SOURCES} pes_android.cpp)
+    set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME main)
+    target_link_libraries(${PROJECT_NAME} PRIVATE SDL2::SDL2 log android)
+    # Android 15 devices may use 16 KB pages: every LOAD segment must be aligned to it.
+    target_link_options(${PROJECT_NAME} PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")
+else()
+    add_executable(${PROJECT_NAME} ${PES_PORT_SOURCES})
+endif()
 
 # pes_leagues.cpp and pes_ml.cpp replace lifted functions (port/lifted_overrides.txt) and reads
 # ppu_recomp.h for the context and the guest-memory helpers. Scoped to that file
@@ -327,6 +340,40 @@ endif()
 if(NOT MSVC)
     set_property(SOURCE ${RECOMP_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "-O1")
 endif()
+# The NDK puts -g on every compile; on the lifted chunks that multiplies the
+# compiler's memory and the object size for symbols nobody reads.
+if(ANDROID)
+    set_property(SOURCE ${RECOMP_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "-g0")
+    # The NDK r27 clang (18) crashes in codegen (register coalescer, then the
+    # machine scheduler) on one lifted function, func_0060ABAC in chunk 000;
+    # Apple clang compiles it. On Android that chunk is compiled from a copy made
+    # in the build tree where only that function is optnone. The lift itself is
+    # never edited.
+    set(PES_ANDROID_OPTNONE "000:func_0060ABAC" CACHE STRING
+        "chunk:function pairs compiled optnone on Android (NDK clang crashes on them)")
+    foreach(pair IN LISTS PES_ANDROID_OPTNONE)
+        string(REPLACE ":" ";" pv "${pair}")
+        list(GET pv 0 n)
+        list(GET pv 1 fn)
+        set(orig "${RECOMP_DIR}/ppu_recomp_${n}.cpp")
+        set(copy "${CMAKE_CURRENT_BINARY_DIR}/android_optnone/ppu_recomp_${n}.cpp")
+        # The sed program goes in a file: its parentheses do not survive the shell.
+        # file(CONFIGURE) rewrites it only when it changes, so a reconfigure does
+        # not rebuild the chunk.
+        set(sedf "${CMAKE_CURRENT_BINARY_DIR}/android_optnone/${n}_${fn}.sed")
+        file(CONFIGURE OUTPUT "${sedf}" @ONLY
+             CONTENT "s/^void ${fn}(ppu_context\\* ctx) {/__attribute__((optnone)) void ${fn}(ppu_context* ctx) {/\n")
+        add_custom_command(OUTPUT "${copy}"
+            COMMAND sed -f "${sedf}" "${orig}" > "${copy}"
+            COMMAND grep -c optnone "${copy}"
+            DEPENDS "${orig}" "${sedf}"
+            COMMENT "Android: ${fn} optnone in a copy of chunk ${n}")
+        target_sources(${PROJECT_NAME} PRIVATE "${copy}")
+        get_source_file_property(opts "${orig}" COMPILE_OPTIONS)
+        set_source_files_properties("${copy}" PROPERTIES COMPILE_OPTIONS "${opts}")
+        set_source_files_properties("${orig}" PROPERTIES HEADER_FILE_ONLY ON)
+    endforeach()
+endif()
 
 # The glue every guest load, store and import goes through. Unoptimized, each one is
 # a call that costs every guest thread; per source, so the lifted chunks do not rebuild.
@@ -337,4 +384,6 @@ endif()
 # ---------------------------------------------------------------------------
 # Install
 # ---------------------------------------------------------------------------
-install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+if(NOT ANDROID)
+    install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+endif()
