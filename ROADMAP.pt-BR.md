@@ -6,7 +6,7 @@ Estado do porte nativo do PES 2013 (`BLUS31029`, atualização 01.04) para
 macOS/arm64 e o que vem depois. `[x]` = feito e verificado; `[ ]` = a fazer. A
 lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Resumo (07/12/2026, launcher 0.1.11)
+## Resumo (18/12/2026, launcher 0.1.12)
 
 - **Roda:** boot, logos, título, configuração inicial, menus em português,
   seleção de times, escalações, hino e amistosos completos com o Data Pack 6 e um
@@ -27,6 +27,11 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
   numa thread de fundo, uns 870 MB de RAM com todos os packs); chiado na caixa
   de som (a fila de áudio e a espera pelo bloco atrasado se perderam na mudança
   para o e85647a: 32 falhas numa partida sem janela antes, 1 depois).
+- **Correção da 0.1.12:** travamento na seleção de times ao trocar de clube
+  rápido (issue #7). A tabela de semáforos do runtime tinha só 256 vagas; com a
+  rolagem rápida o jogo passava disso, a criação falhava em silêncio e um pedido
+  de arquivo ficava com um "semáforo" que era lixo de memória. Agora são 8192,
+  como os mutex.
 - **Ainda não testado no toolkit novo:** uma partida longa inteira, a Master
   League, controle físico.
 - **Próximo:** o pico de áudio no início do replay; um teste de modo carreira no
