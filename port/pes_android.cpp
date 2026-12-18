@@ -222,6 +222,10 @@ void pes_android_setup(int* argc, char*** argv)
     set_default("PS3RECOMP_VK_GUEST_PROGRAMS", "1");
     set_default("VK_DRAW_BATCH", "1");
     set_default("SPU_MFC_LOOKUP_CACHE", "1");
+    /* SPU single precision as native NEON ops under round toward zero with
+     * flush-to-zero (spu_channels.c): bit-identical to the exact forms
+     * (test_spu_float_exact), the CriSr mix 1.7x faster, about 8% less CPU. */
+    set_default("SPU_FLOAT_RZ", "1");
     /* No keyboard on a tablet: SDL controllers only. */
     set_default("PAD_NO_KEYBOARD", "1");
 
