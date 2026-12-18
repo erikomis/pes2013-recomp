@@ -6,7 +6,7 @@ Status of the native PES 2013 (`BLUS31029`, update 01.04) port to macOS/arm64
 and what comes next. `[x]` = done and verified; `[ ]` = to do. The day-to-day
 work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Status at a glance (2026-12-18, launcher 0.1.12)
+## Status at a glance (2026-12-18, launcher 0.1.13)
 
 - **Runs:** boot, logos, title, first-run setup, menus in Portuguese, team
   select, line-ups, anthem and full friendly matches with Data Pack 6 and an
@@ -30,6 +30,12 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
   (issue #7). The runtime's semaphore table had 256 slots; scrolling quickly
   went past that, creation failed silently and a file request was left with a
   "semaphore" id that was leftover memory. Now 8192, as for mutexes.
+- **0.1.13 fix:** after about 1000 club changes on team select, the
+  home club's 3D player stopped showing for good. PES starts a short-lived
+  "saveDataLoad" thread for every kit and emblem it loads, and the runtime never
+  gave a finished thread's stack back: after 3045 of them the 240 MB stack
+  region was used up and new threads failed silently. Stacks are now reused
+  (20 minutes of fast scrolling, 8147 threads: the model still loads).
 - **Not yet tested on the new toolkit:** a whole long match, the Master League,
   a physical controller.
 - **Next:** the replay-start audio spike; a career mode test on the new toolkit.

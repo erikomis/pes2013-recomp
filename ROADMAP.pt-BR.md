@@ -6,7 +6,7 @@ Estado do porte nativo do PES 2013 (`BLUS31029`, atualização 01.04) para
 macOS/arm64 e o que vem depois. `[x]` = feito e verificado; `[ ]` = a fazer. A
 lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Resumo (18/12/2026, launcher 0.1.12)
+## Resumo (18/12/2026, launcher 0.1.13)
 
 - **Roda:** boot, logos, título, configuração inicial, menus em português,
   seleção de times, escalações, hino e amistosos completos com o Data Pack 6 e um
@@ -32,6 +32,13 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
   rolagem rápida o jogo passava disso, a criação falhava em silêncio e um pedido
   de arquivo ficava com um "semáforo" que era lixo de memória. Agora são 8192,
   como os mutex.
+- **Correção da 0.1.13:** depois de umas 1000 trocas de clube na seleção
+  de times, o jogador 3D do time da casa sumia de vez. O PES cria uma thread
+  curta "saveDataLoad" para cada uniforme e escudo que carrega, e o runtime nunca
+  devolvia a pilha de uma thread que terminou: depois de 3045 delas a região de
+  pilhas (240 MB) acabava e as novas threads falhavam em silêncio. Agora as
+  pilhas são reaproveitadas (20 minutos de rolagem rápida, 8147 threads: o
+  modelo continua carregando).
 - **Ainda não testado no toolkit novo:** uma partida longa inteira, a Master
   League, controle físico.
 - **Próximo:** o pico de áudio no início do replay; um teste de modo carreira no

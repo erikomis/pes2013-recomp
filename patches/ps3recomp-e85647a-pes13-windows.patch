@@ -14398,6 +14398,134 @@ index 0000000..a739887
 +"//-----------------------------------------------------------------------------\n"
 +"#endif // SMAA_INCLUDE_PS\n"
 +"\n";
+diff --git a/runtime/memory/vm.h b/runtime/memory/vm.h
+index c709b4d..f63af5d 100644
+--- a/runtime/memory/vm.h
++++ b/runtime/memory/vm.h
+@@ -350,18 +350,34 @@ static inline int32_t vm_protect(uint32_t addr, uint32_t size, int read, int wri
+ /* ---------------------------------------------------------------------------
+  * Stack allocation for PPU threads
+  *
+- * Simple bump allocator within the stack region.  Each thread gets
++ * Bump allocator within the stack region, with a free list. Each thread gets
+  * a fixed-size stack with a guard page at the bottom.
++ *
++ * The stack of a thread that is gone goes back through vm_stack_free(). The
++ * allocator used to only bump: a title that starts a short-lived thread per
++ * task used the region up and sys_ppu_thread_create answered ENOMEM. PES 2013
++ * starts a "saveDataLoad" thread (64 KB stack) for every kit and emblem it
++ * loads on team select; after 3045 of them (about 1000 club changes) no more
++ * started, and the team-select player model never loaded again.
+  * -----------------------------------------------------------------------*/
++#ifndef VM_STACK_FREE_MAX
++#define VM_STACK_FREE_MAX 256
++#endif
++
+ typedef struct vm_stack_alloc {
+     uint32_t next_addr;     /* next stack base to allocate */
+     uint32_t region_end;    /* end of the stack region */
++    uint32_t high_water;    /* highest next_addr so far: memory below it may have been used */
++    uint32_t free_n;        /* free blocks: [base, base + total), guard page included */
++    struct { uint32_t base, total; } free_blk[VM_STACK_FREE_MAX];
+ } vm_stack_alloc;
+ 
+ static inline void vm_stack_alloc_init(vm_stack_alloc* sa)
+ {
+     sa->next_addr  = VM_STACK_BASE;
+     sa->region_end = VM_CB_STACK_BASE;   /* callback stacks above, see VM_CB_STACK_REGION */
++    sa->high_water = VM_STACK_BASE;
++    sa->free_n     = 0;
+ }
+ 
+ /*
+@@ -381,11 +397,38 @@ static inline uint32_t vm_stack_allocate(vm_stack_alloc* sa, uint32_t stack_size
+     /* Add a guard page */
+     uint32_t total = stack_size + pg;
+ 
+-    if (sa->next_addr + total > sa->region_end)
+-        return 0; /* out of stack space */
++    /* A freed block first: the smallest that fits, split at its bottom. */
++    uint32_t base = 0;
++    int best = -1;
++    for (uint32_t i = 0; i < sa->free_n; i++) {
++        if (sa->free_blk[i].total >= total &&
++            (best < 0 || sa->free_blk[i].total < sa->free_blk[best].total))
++            best = (int)i;
++    }
++    if (best >= 0) {
++        base = sa->free_blk[best].base;
++        if (sa->free_blk[best].total > total) {
++            sa->free_blk[best].base  += total;
++            sa->free_blk[best].total -= total;
++        } else {
++            sa->free_blk[best] = sa->free_blk[--sa->free_n];
++        }
++    } else {
++        if (sa->next_addr + total > sa->region_end)
++            return 0; /* out of stack space */
++        base = sa->next_addr;
++        sa->next_addr += total;
++    }
+ 
+-    uint32_t base = sa->next_addr;
+-    sa->next_addr += total;
++    if (base < sa->high_water) {
++        /* Used before: a freed block can hold older guard pages, and the last
++         * thread's data. Make it writable and zero it, as a fresh one is. */
++        vm_protect(base + pg, stack_size, 1, 1, 0);
++        uint32_t used_end = base + total < sa->high_water ? base + total : sa->high_water;
++        if (used_end > base + pg)
++            memset(vm_base + base + pg, 0, used_end - (base + pg));
++    }
++    if (sa->next_addr > sa->high_water) sa->high_water = sa->next_addr;
+ 
+     /* Guard page at the bottom (no access) */
+     vm_protect(base, pg, 0, 0, 0);
+@@ -393,6 +436,44 @@ static inline uint32_t vm_stack_allocate(vm_stack_alloc* sa, uint32_t stack_size
+     return base + pg; /* skip the guard page */
+ }
+ 
++/*
++ * Give back a stack from vm_stack_allocate(): `stack` is the address it
++ * returned, `stack_size` the size asked for. The caller makes sure no thread
++ * runs on it any more. Neighbouring free blocks are merged, and a block that
++ * ends at next_addr gives its space back to the bump pointer. Returns 0, or -1
++ * when the free list is full (the block then stays used, as before).
++ */
++static inline int vm_stack_free(vm_stack_alloc* sa, uint32_t stack, uint32_t stack_size)
++{
++    uint32_t pg = vm_host_page_size();
++    if (stack < pg) return -1;
++    uint32_t base  = stack - pg;
++    uint32_t total = VM_ALIGN_UP(stack_size, pg) + pg;
++    if (base + total > sa->next_addr) return -1;   /* not one of ours */
++
++    for (uint32_t i = 0; i < sa->free_n; ) {        /* merge with the blocks around it */
++        if (sa->free_blk[i].base + sa->free_blk[i].total == base) {
++            base = sa->free_blk[i].base; total += sa->free_blk[i].total;
++        } else if (base + total == sa->free_blk[i].base) {
++            total += sa->free_blk[i].total;
++        } else {
++            i++;
++            continue;
++        }
++        sa->free_blk[i] = sa->free_blk[--sa->free_n];
++        i = 0;                                       /* the bigger block may touch another */
++    }
++    if (base + total == sa->next_addr) {            /* the top of the bump region */
++        sa->next_addr = base;
++        return 0;
++    }
++    if (sa->free_n >= VM_STACK_FREE_MAX) return -1;
++    sa->free_blk[sa->free_n].base  = base;
++    sa->free_blk[sa->free_n].total = total;
++    sa->free_n++;
++    return 0;
++}
++
+ /* ---------------------------------------------------------------------------
+  * SPU local store allocation
+  *
 diff --git a/runtime/ppu/ppu_fs.cpp b/runtime/ppu/ppu_fs.cpp
 index 76fc197..3ced7be 100644
 --- a/runtime/ppu/ppu_fs.cpp
@@ -15853,7 +15981,7 @@ index b07101d..96ba643 100644
  
      if (mutex_id == 0 || mutex_id > SYS_MUTEX_MAX)
 diff --git a/runtime/syscalls/sys_ppu_thread.c b/runtime/syscalls/sys_ppu_thread.c
-index 51fd2f8..4a1824e 100644
+index 51fd2f8..e5bc2e9 100644
 --- a/runtime/syscalls/sys_ppu_thread.c
 +++ b/runtime/syscalls/sys_ppu_thread.c
 @@ -31,6 +31,10 @@ static PPU_TLS int     s_exit_armed = 0;
@@ -15867,7 +15995,64 @@ index 51fd2f8..4a1824e 100644
  #endif
  
  /* Host stack reserved per guest thread, on both branches below, so a
-@@ -592,7 +596,9 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
+@@ -82,6 +86,22 @@ static void table_unlock(void)
+ #endif
+ }
+ 
++/* A thread whose slot is being freed gives its guest stack back (under the table lock). Before this, every
++ * thread's stack stayed used forever: PES 2013 starts a short-lived "saveDataLoad" thread per kit and emblem on team
++ * select, and after 3045 of them sys_ppu_thread_create answered ENOMEM and the team-select player model stopped
++ * loading. Stacks we did not allocate (main's) are left alone. */
++static void release_stack(ppu_thread_info* t)
++{
++    if (!t->stack_pooled) return;
++    t->stack_pooled = 0;
++    if (vm_stack_free(&g_vm_stack_alloc, t->stack_addr, t->stack_size) != 0) {
++        static int warned;
++        if (!warned++)
++            fprintf(stderr, "[SYS] thread stack 0x%08X (0x%X bytes) not returned: stack free list full\n",
++                    t->stack_addr, t->stack_size);
++    }
++}
++
+ /* Find a free slot. Returns index or -1. Must be called under lock.
+  * The thread id is the slot + 1. A title that polls sys_ppu_thread_get_priority(id) until it returns ESRCH (to see a
+  * worker finish) only gets its answer if the next thread does not take that slot, and so that id, at once. So the
+@@ -258,6 +278,7 @@ static void* ppu_host_thread_proc(void* param)
+         pthread_mutex_destroy(&info->finish_mutex);
+         pthread_cond_destroy(&info->finish_cond);
+ #endif
++        release_stack(info);
+         info->state = PPU_THREAD_STATE_FREE;
+         table_unlock();
+ #ifdef _WIN32
+@@ -479,6 +500,9 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
+     uint32_t stack_addr = vm_stack_allocate(&g_vm_stack_alloc, stack_size);
+     if (stack_addr == 0) {
+         table_unlock();
++        static int warned;
++        if (warned++ < 8)
++            fprintf(stderr, "[SYS] sys_ppu_thread_create: no guest stack space for 0x%X bytes, ENOMEM\n", stack_size);
+         return (int64_t)(int32_t)CELL_ENOMEM;
+     }
+ 
+@@ -501,6 +525,7 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
+     t->joinable   = (flags & 1u) ? 1 : 0;
+     t->stack_addr = stack_addr;
+     t->stack_size = stack_size;
++    t->stack_pooled = 1;
+     t->entry_addr = entry;
+ 
+     /* Copy thread name if provided */
+@@ -579,6 +604,7 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
+                                   (unsigned (__stdcall*)(void*))ppu_host_thread_proc, t,
+                                   _initflag, (unsigned*)&t->host_tid);
+     if (t->host_thread == NULL) {
++        release_stack(t);
+         t->state = PPU_THREAD_STATE_FREE;
+         CloseHandle(t->finish_event);
+         table_unlock();
+@@ -592,7 +618,9 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
       * each miss is an audible gap. A mild boost, not TIME_CRITICAL: these
       * threads sleep between polls.
       * ponytail: two host levels only; map the full range if a title needs it. */
@@ -15878,7 +16063,7 @@ index 51fd2f8..4a1824e 100644
          SetThreadPriority(t->host_thread, THREAD_PRIORITY_ABOVE_NORMAL);
  #else
      /* Same reservation, for the same reason. This is the HOST stack the
-@@ -623,6 +629,27 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
+@@ -623,7 +651,29 @@ int64_t sys_ppu_thread_create(ppu_context* ctx)
              rc = pthread_create(&t->host_thread, NULL, ppu_host_thread_proc, t);
          }
      }
@@ -15904,8 +16089,38 @@ index 51fd2f8..4a1824e 100644
 +        }
 +    }
      if (rc != 0) {
++        release_stack(t);
          t->state = PPU_THREAD_STATE_FREE;
          pthread_mutex_destroy(&t->finish_mutex);
+         pthread_cond_destroy(&t->finish_cond);
+@@ -789,6 +839,7 @@ int64_t sys_ppu_thread_join(ppu_context* ctx)
+     pthread_mutex_destroy(&t->finish_mutex);
+     pthread_cond_destroy(&t->finish_cond);
+ #endif
++    release_stack(t);
+     t->state = PPU_THREAD_STATE_FREE;
+     table_unlock();
+ 
+@@ -847,6 +898,7 @@ int64_t sys_ppu_thread_detach(ppu_context* ctx)
+         pthread_mutex_destroy(&t->finish_mutex);
+         pthread_cond_destroy(&t->finish_cond);
+ #endif
++        release_stack(t);
+         t->state = PPU_THREAD_STATE_FREE;
+     } else {
+         t->state = PPU_THREAD_STATE_DETACHED;
+diff --git a/runtime/syscalls/sys_ppu_thread.h b/runtime/syscalls/sys_ppu_thread.h
+index eb8f328..7c1616b 100644
+--- a/runtime/syscalls/sys_ppu_thread.h
++++ b/runtime/syscalls/sys_ppu_thread.h
+@@ -50,6 +50,7 @@ typedef struct ppu_thread_info {
+     int          joining;      /* a sys_ppu_thread_join is in progress: a second joiner is EINVAL */
+     uint32_t     stack_addr;   /* guest stack base */
+     uint32_t     stack_size;
++    int          stack_pooled; /* stack from vm_stack_allocate: back to it when the slot is freed */
+     uint64_t     entry_addr;   /* guest entry point */
+     uint64_t     tls_addr;
+     uint32_t     prof_pc;      /* last syscall/HLE callsite (sampling profiler) */
 diff --git a/runtime/syscalls/sys_rwlock.c b/runtime/syscalls/sys_rwlock.c
 index ba3c803..8b43caf 100644
 --- a/runtime/syscalls/sys_rwlock.c
@@ -17142,4 +17357,101 @@ index 46a3ca2..97b213e 100644
 +    int failed = rc1a || rc1 || rc2 || rc3 || rc4 || rc5 || rc6 || rc7 || rc8 || rc9 || (g_fail_count != 0);
      printf("=== RESULT: %s (fail_count=%ld) ===\n", failed ? "FAIL" : "PASS", (long)g_fail_count);
      return failed ? 1 : 0;
+ }
+diff --git a/tests/test_ppu_thread_slots.c b/tests/test_ppu_thread_slots.c
+index 64c5c06..19198a6 100644
+--- a/tests/test_ppu_thread_slots.c
++++ b/tests/test_ppu_thread_slots.c
+@@ -5,6 +5,7 @@
+ #include "../runtime/syscalls/sys_ppu_thread.c"
+ #include <assert.h>
+ #include <time.h>
++#include <sys/mman.h>
+ 
+ uint8_t* vm_base;
+ uint32_t ppu_vm_size = 0x10000;
+@@ -56,12 +57,46 @@ static void settle(void)
+ 
+ int main(void)
+ {
+-    vm_base = calloc(1, 0x10000); assert(vm_base);
++    /* The whole 4 GB guest space, reserved: the stack allocator zeroes and protects reused stacks in it. */
++    vm_base = mmap(NULL, 0x100000000ull, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
++    assert(vm_base != MAP_FAILED);
+     g_vm_stack_alloc.next_addr = 0x10000000u;   /* the guest stack region the threads bump-allocate from */
+     g_vm_stack_alloc.region_end = 0xA0000000u;
+     g_ppu_thread_entry_trampoline = guest_entry;
+     ppu_thread_register_main();
+ 
++    /* A. The stack allocator itself: a freed stack is reused (zeroed, writable), neighbours merge, and a block at
++     *    the top gives its space back to the bump pointer. */
++    {
++        const uint32_t pg = vm_host_page_size();
++        const uint32_t start = g_vm_stack_alloc.next_addr, sz = 0x10000, tot = 0x10000 + pg;
++        uint32_t a = vm_stack_allocate(&g_vm_stack_alloc, sz);
++        uint32_t b = vm_stack_allocate(&g_vm_stack_alloc, sz);
++        uint32_t c = vm_stack_allocate(&g_vm_stack_alloc, sz);
++        EXPECT_EQ(a, start + pg);
++        EXPECT_EQ(b, a + tot);
++        EXPECT_EQ(c, b + tot);
++        memset(vm_base + b, 0xAB, sz);
++        EXPECT_EQ(vm_stack_free(&g_vm_stack_alloc, b, sz), 0);
++        uint32_t b2 = vm_stack_allocate(&g_vm_stack_alloc, sz);
++        EXPECT_EQ(b2, b);                                       /* the hole is reused, not the bump pointer */
++        EXPECT_EQ(vm_base[b2] == 0 && vm_base[b2 + sz - 1] == 0, 1);   /* and handed out zeroed */
++        EXPECT_EQ(g_vm_stack_alloc.next_addr, start + 3 * tot);
++        uint32_t small = vm_stack_allocate(&g_vm_stack_alloc, 0x4000);
++        EXPECT_EQ(vm_stack_free(&g_vm_stack_alloc, b2, sz), 0);
++        EXPECT_EQ(vm_stack_free(&g_vm_stack_alloc, a, sz), 0);  /* merges with b's block */
++        EXPECT_EQ(g_vm_stack_alloc.free_n, 1);
++        uint32_t big = vm_stack_allocate(&g_vm_stack_alloc, 2 * sz);   /* fits in a+b (guard of b inside it) */
++        EXPECT_EQ(big, a);
++        memset(vm_base + big, 0xCD, 2 * sz);                    /* writable all through, old guard included */
++        EXPECT_EQ(vm_stack_free(&g_vm_stack_alloc, big, 2 * sz), 0);
++        EXPECT_EQ(vm_stack_free(&g_vm_stack_alloc, c, sz), 0);
++        EXPECT_EQ(vm_stack_free(&g_vm_stack_alloc, small, 0x4000), 0);
++        EXPECT_EQ(g_vm_stack_alloc.free_n, 0);                  /* all merged and given back */
++        EXPECT_EQ(g_vm_stack_alloc.next_addr, start);
++        EXPECT_EQ(vm_stack_free(&g_vm_stack_alloc, start + 0x100000, sz), -1);   /* never allocated */
++    }
++
+     /* 0. A thread that has exited is gone: get_priority on its id returns ESRCH, and its id is not handed to the next
+      *    thread at once (the title's poll needs that). An id nobody created (and the main thread) keeps the default answer. */
+     {
+@@ -106,6 +141,25 @@ int main(void)
+     for (int i = 0; i < 1000 && used_slots(); i++) { struct timespec ts = { 0, 1000000 }; nanosleep(&ts, NULL); }
+     EXPECT_EQ(used_slots(), 0);
+ 
++    /* 1b. Their stacks come back too. With room for only 8 stacks left in the region, 300 short-lived threads one
++     *     after the other all start (the stack allocator only bumped: once the region was used up, create answered
++     *     ENOMEM -- PES 2013's team select after 3045 "saveDataLoad" threads). */
++    {
++        const uint32_t pg = vm_host_page_size();
++        const uint32_t save_end = g_vm_stack_alloc.region_end;
++        g_vm_stack_alloc.region_end = g_vm_stack_alloc.next_addr + 8 * (0x10000 + pg);
++        int started = 0;
++        for (int i = 0; i < 300; i++) {
++            int64_t rc = create(0, NULL);
++            if (rc != 0) { EXPECT_EQ(rc, 0); fprintf(stderr, "  create #%d failed (stack region)\n", i + 1); break; }
++            started++;
++            settle();
++            for (int k = 0; k < 1000 && used_slots(); k++) { struct timespec ts = { 0, 1000000 }; nanosleep(&ts, NULL); }
++        }
++        EXPECT_EQ(started, 300);
++        g_vm_stack_alloc.region_end = save_end;
++    }
++
+     /* 2. All at once: 63 live non-joinable threads fit, the 64th create is refused until some end. */
+     /* (the guest entry returns immediately, so they end by themselves; what is checked is the slot count after.) */
+     for (int i = 0; i < PPU_THREAD_MAX - 1; i++) EXPECT_EQ(create(0, NULL), 0);
+@@ -129,8 +183,8 @@ int main(void)
+         EXPECT_EQ(create(1, NULL), 0);
+     }
+ 
+-    free(vm_base);
++    munmap(vm_base, 0x100000000ull);
+     if (g_fails) { fprintf(stderr, "%d check(s) failed\n", g_fails); return 1; }
+-    puts("PASS: non-joinable PPU threads free their slot when they end; joinable ones keep it until joined");
++    puts("PASS: non-joinable PPU threads free their slot and their stack when they end; joinable ones keep them until joined");
+     return 0;
  }
