@@ -127,6 +127,16 @@ incógnitas do Switch (memória e shaders) sem precisar do console.
    compila no Mac) e medir: quantos compilam, quantos emitem aviso (`integer division`, `64-bit div`),
    quantos falham e por quê. **Isso decide o deko3d** sem escrever uma linha do backend.
 
+**Resultado (2026-12-15) — gate aprovado.** Detalhes e método em `docs/MEDICOES_MOBILE.md`.
+A amostra (partida + replay, 300 s headless) deu 475 pipelines, **284 shaders únicos** (196 frag,
+88 vert), e a cadeia **HLSL → SPIR-V → GLSL → `.dksh` compilou 284/284 (100 %), com 0 avisos e
+0 falhas**, gerando 1,18 MB de `.dksh` em 13 s. O `uam` 1.1.0 compila no Mac (precisa de bison 3.8
+do Homebrew, não o 2.3 do macOS). Dois achados que o backend já assume: o HLSL do decompilador usa
+arrays `rsx_tex[16]`/`rsx_samp[16]` com índice **sempre constante** (o pré-processamento offline os
+troca por declarações individuais, pois o spirv-cross não combina arrays de samplers) e o binding do
+sampler combinado é `16 + N` (`--combined-samplers-inherit-bindings`), dentro dos 32 do `uam`. O
+censo completo de todos os modos continua pendente.
+
 ### 5.2 Medições no aparelho (1 semana)
 
 4. Criar um backend **headless que roda o motor de desenho e descarta a GPU** (equivalente ao
@@ -310,9 +320,12 @@ ucode do convidado (FP/VP)
 - **Nenhuma dependência nova de terceiros:** glslang e spirv-cross já são dependências do toolkit (Vulkan e
   Metal). O único binário novo é o `uam`, que compila no Mac (C++, sem nada de Switch) ou num container.
 - **O dialeto do `uam` impõe três regras ao gerador de GLSL:** bindings explícitos (`layout(binding=N)`),
-  **image+sampler combinados** (o spirv-cross tem `--combine-samplers`) e nenhum uniform fora de UBO. O
-  contrato de bindings já é nosso (`rsx_shader_spirv.h`), então é uma tabela a reescrever, não um problema
-  aberto.
+  **image+sampler combinados** e nenhum uniform fora de UBO. Verificado no gate (2026-12-15): o
+  spirv-cross precisa de `--combined-samplers-inherit-bindings` e não converte arrays de samplers; como
+  todo índice de `rsx_tex[N]`/`rsx_samp[N]` no corpus é constante, o pré-processamento offline troca os
+  arrays por declarações individuais. O sampler combinado herda o binding da textura (`16 + N`, 16..31,
+  dentro dos 32 do `uam`); UBOs em `b0`/`b1`. É o contrato que o backend deko3d deve seguir. O gate
+  compilou 284/284 shaders únicos da partida + replay, 0 avisos (`docs/MEDICOES_MOBILE.md`).
 - **Empacotamento:** `romfs:/shaders/pes13.pak`, índice hash-64 → (offset do VS, offset do PS). O runtime só
   faz busca em tabela; nenhum parsing de shader em tempo de execução.
 - **Miss não derruba o desenho:** par embutido (texturizado, sem iluminação) + contador + linha
@@ -467,11 +480,12 @@ corre em paralelo com o backend (§8.2) e com a Fase 2 — é o único par realm
 
 Nenhum deles precisa de console, de SDK instalado ou de compilar o jogo — só do Mac e do que já existe:
 
-1. `df -g .` e liberar ~20 GB (hoje há ~6 GB).
-2. **Pegada da arena:** varredura de `mincore()` sobre os 3,5 GiB ao fim de uma sessão real; escrever o mapa,
-   o total tocado e o maior endereço no `docs/MEDICOES_MOBILE.md`.
-3. **Censo de shaders:** rodar as caminhadas existentes com `RSX_ENGINE_SHADER_DUMP=<dir>`; contar programas
-   distintos por hash, somar bytes e listar formatos de render target.
-4. **Ensaio do `uam`:** compilar o `uam` no Mac, passar 20–30 shaders do censo por
-   HLSL → SPIR-V → GLSL → `.dksh` e medir sucesso/avisos. **É este ensaio que autoriza (ou mata) o deko3d.**
-5. Só então: backend headless arm64 + NDK no celular (Fase 0.2) e a decisão de cronograma.
+1. ~~`df -g .` e liberar ~20 GB~~ — feito (35 GB livres em 2026-12-15).
+2. ~~**Pegada da arena**~~ — feito (`docs/ANDROID_PREPARO.md` §3: 305 MB comprometidos, span 3572 MB;
+   `docs/MEDICOES_MOBILE.md` §1).
+3. **Censo de shaders:** feito na amostra partida + replay (475 pipelines, 284 shaders únicos). Falta o
+   censo completo de todos os modos para o pacote final.
+4. ~~**Ensaio do `uam`**~~ — **feito e aprovado em 2026-12-15:** 284/284 compilam, 0 avisos, 1,18 MB de
+   `.dksh` (`docs/MEDICOES_MOBILE.md` §3). O deko3d segue autorizado.
+5. Próximo: fechar o censo completo dos modos; mover as bases do runtime e medir o vão da arena
+   (§8.4); backend headless arm64 + NDK no celular (Fase 0.2) e a decisão de cronograma.
