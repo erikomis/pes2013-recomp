@@ -3,8 +3,6 @@
   "format": 1,
   "name": "Pro Evolution Soccer 2013",
   "repo": "erikomis/pes2013-recomp",
-  "requires": ["start", "start.macos", "exit_codes", "settings.json", "settings.choices", "settings.slider", "settings.groups"],
-  "min": "0.90.0-beta.27",
   "game": {
     "kind": "iso_or_folder",
     "label": "Your own copy of Pro Evolution Soccer 2013, US disc BLUS31029: its decrypted disc image (.iso), or its folder with PS3_GAME and PS3_DISC.SFB in it (as RPCS3 uses). Other regions don't work yet. Setup also asks for its 01.04 update.",
@@ -36,8 +34,7 @@
   "prepare": {
     "program": ["PES 2013 Launcher.app/Contents/MacOS/pes2013-launcher"],
     "args": ["--prepare", "--game", "{game}", "--update={input:update}", "--pack={input:pack}"],
-    "label": "Building the game for your Mac from your disc and its 01.04 update (the first time takes 30 to 60 minutes and about 10 GB; it needs Apple's Command Line Tools, Homebrew's cmake, ninja, sdl2 and python@3.12, and the key file added once in the PES 2013 Launcher window)",
-    "timeout": 7200
+    "label": "Building the game for your Mac from your disc and its 01.04 update (the first time takes 30 to 60 minutes and about 10 GB; it needs Apple's Command Line Tools, Homebrew's cmake, ninja, sdl2 and python@3.12, and the key file added once in the PES 2013 Launcher window)"
   },
   "config": [
     {
