@@ -40,12 +40,16 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
 
     static final class Btn {
         final int bit; final String glyph, label; final int color; final boolean pill;
+        String label2 = "";             // what it does on defence, drawn under the label
+        boolean swipeUp;                // a swipe up from it adds L1 (chip, lofted through, one-two)
         float cx, cy, r, hw, hh;        // as drawn
         float r0, hw0, hh0, s = 1f;     // default size and the editor's scale
         Btn(int bit, String glyph, String label, int color) { this(bit, glyph, label, color, false); }
         Btn(int bit, String glyph, String label, int color, boolean pill) {
             this.bit = bit; this.glyph = glyph; this.label = label; this.color = color; this.pill = pill;
         }
+        Btn def(String l2) { label2 = l2; return this; }
+        Btn up() { swipeUp = true; return this; }
         String key() { return "b" + bit; }
         void size() { r = r0 * s; hw = hw0 * s; hh = hh0 * s; }
         boolean hit(float x, float y, float slop) {
@@ -87,13 +91,14 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     }
 
     private final Btn[] btns = {
-        new Btn(A, "✕", "Passe", Color.rgb(120, 160, 255)),
-        new Btn(B, "○", "Lançar", Color.rgb(255, 110, 110)),
-        new Btn(X, "□", "Chutar", Color.rgb(240, 130, 220)),
-        new Btn(Y, "△", "Enfiada", Color.rgb(90, 220, 170)),
+        // PES 2013's PS3 layout: the label is attack, the second line defence.
+        new Btn(A, "✕", "Passe", Color.rgb(120, 160, 255)).def("Pressão").up(),
+        new Btn(B, "○", "Cruzar", Color.rgb(255, 110, 110)).def("Carrinho"),
+        new Btn(X, "□", "Chute", Color.rgb(240, 130, 220)).def("2º marcador").up(),
+        new Btn(Y, "△", "Enfiada", Color.rgb(90, 220, 170)).def("Goleiro sai").up(),
         new Btn(R1, "R1", "Correr", Color.WHITE),
         new Btn(R2, "R2", "Drible", Color.rgb(255, 210, 90)),
-        new Btn(L1, "L1", "", Color.WHITE),
+        new Btn(L1, "L1", "Trocar", Color.WHITE),
         new Btn(L2, "L2", "", Color.WHITE),
         new Btn(UP, "▲", "", Color.WHITE),
         new Btn(DOWN, "▼", "", Color.WHITE),
@@ -117,6 +122,25 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     private static final int OPACITY_DEFAULT = 0x70;
     private int opacity;                         // base alpha of the controls
 
+    // ---- football helpers ---------------------------------------------------
+    /** Auto-sprint: the movement stick pushed to its rim holds R1, so the right
+     * thumb stays free for pass and shot (one thumb cannot hold R1 and press ✕). */
+    private boolean autoSprint, autoR1;
+    private static final float SPRINT_ON = 0.93f, SPRINT_OFF = 0.80f;   // of the radius
+    /** Swipe up from ✕ / △ / □ = the same button with L1: one-two, lofted
+     * through ball, chip shot. The press waits up to GESTURE_MS to see which. */
+    private boolean gestures;
+    private static final long GESTURE_MS = 60;
+    private int gPid = -1, gBit = -1;
+    private float gX, gY;
+    private int comboL1Pid = -1;                 // pointer whose swipe holds L1
+    /** A tap shorter than this is held this long, so a 30 fps game never misses it. */
+    private static final long MIN_HOLD_MS = 70;
+    private final long[] pressedAt = new long[32];
+    private final Runnable gestureTimeout = new Runnable() {
+        @Override public void run() { if (gPid >= 0) { commitGesture(false); send(); invalidate(); } }
+    };
+
     // ---- layout editor ------------------------------------------------------
     private static final long EDIT_PRESS_MS = 550;
     private boolean editing;
@@ -135,8 +159,8 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     private float dragX, dragY;
     private boolean dragMoved;
     private static final int E_SIZE_DN = 0, E_SIZE_UP = 1, E_OPA_DN = 2, E_OPA_UP = 3,
-            E_RESET = 4, E_DONE = 5;
-    private final Btn[] edBtns = new Btn[6];
+            E_SPRINT = 4, E_GESTURE = 5, E_RESET = 6, E_DONE = 7;
+    private final Btn[] edBtns = new Btn[8];
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -150,6 +174,8 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         prefs = c.getSharedPreferences("touchpad", Context.MODE_PRIVATE);
         hidden = prefs.getBoolean("hidden", false);
         opacity = prefs.getInt("opacity", OPACITY_DEFAULT);
+        autoSprint = prefs.getBoolean("autoSprint", true);
+        gestures = prefs.getBoolean("gestures", true);
         stroke.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
         java.util.Arrays.fill(owner, -1);
@@ -208,7 +234,7 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
 
         // Editor panel: two columns in the middle of the screen, where no
         // control sits by default.
-        float colX = 12.5f * u, rowY = 8.2f * u, top = h / 2f - 8f * u;
+        float colX = 12.5f * u, rowY = 8.2f * u, top = h / 2f - 12f * u;
         for (int i = 0; i < edBtns.length; i++) {
             Btn b = edBtns[i];
             b.cx = w / 2f + (i % 2 == 0 ? -colX : colX);
@@ -223,16 +249,20 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
 
     /** The default layout, before the editor's changes. */
     private void defaultLayout(int w, int h) {
-        float face = 7.2f * u, gap = 8.6f * u;
-        float fx = w - 19f * u, fy = h - 20f * u;
+        // The diamond's buttons do not overlap (gap * sqrt 2 > 2 * face): a
+        // thumb on the edge of ✕ must not press □ instead.
+        float face = 6.8f * u, gap = 10.2f * u;
+        float fx = w - 18.5f * u, fy = h - 18.5f * u;
         place(Y, fx, fy - gap, face);
         place(A, fx, fy + gap, face);
         place(X, fx - gap, fy, face);
         place(B, fx + gap, fy, face);
-        place(R1, fx - 25f * u, fy + 9f * u, 7.5f * u);
-        place(R2, fx - 25f * u, fy - 9f * u, 7.5f * u);
-        place(L1, 9f * u, 9f * u, 5.5f * u);
-        place(L2, 22f * u, 9f * u, 5.5f * u);
+        place(R1, fx - 26.5f * u, fy + 6f * u, 7.5f * u);     // its label stays on screen
+        place(R2, fx - 26.5f * u, fy - 12f * u, 7.5f * u);
+        // L1 changes player on defence: on the right, above R2, where the thumb
+        // already is (FC Mobile and eFootball keep "switch" there too).
+        place(L1, fx - 15f * u, fy - 27f * u, 5.8f * u);
+        place(L2, 9f * u, 9f * u, 5.5f * u);
         padX = 16.5f * u; padY = 29f * u; padDg0 = 7f * u; padDr0 = 5f * u; padS = 1f;
         place(BACK, w / 2f - 14f * u, 6f * u, 4.5f * u);
         place(START, w / 2f + 14f * u, 6f * u, 4.5f * u);
@@ -351,9 +381,35 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         stroke.setColor(Color.argb(Math.min(0xFF, alpha + 0x40), Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
         c.drawCircle(b.cx, b.cy, b.r, stroke);
         float size = text.getTextSize();
+        int glyphColor = Color.argb(Math.min(0xFF, alpha + 0x60), Color.red(b.color), Color.green(b.color), Color.blue(b.color));
+        if (!b.label2.isEmpty()) {
+            // A face button: symbol, attack and defence all inside the circle,
+            // as mobile football games label theirs, so no label lands on the
+            // neighbouring button.
+            text.setTextSize(b.r * 0.62f);
+            text.setColor(glyphColor);
+            c.drawText(b.glyph, b.cx, b.cy - b.r * 0.08f, text);
+            text.setTextSize(b.r * 0.30f);
+            text.setColor(Color.argb(Math.min(0xFF, alpha + 0x70), 255, 255, 255));
+            c.drawText(b.label, b.cx, b.cy + b.r * 0.38f, text);
+            text.setTextSize(b.r * 0.23f);
+            text.setColor(Color.argb(Math.min(0xFF, alpha + 0x40), 160, 200, 255));
+            c.drawText(b.label2, b.cx, b.cy + b.r * 0.68f, text);
+            if (b.swipeUp && gestures) {
+                // A chevron over the button: a swipe up does its L1 version.
+                float cw = b.r * 0.22f, ty = b.cy - b.r - b.r * 0.30f, sw = stroke.getStrokeWidth();
+                stroke.setStrokeWidth(sw * 1.4f);
+                stroke.setColor(Color.argb(Math.min(0xFF, alpha + 0x30), 255, 255, 255));
+                c.drawLine(b.cx - cw, ty + cw * 0.6f, b.cx, ty, stroke);
+                c.drawLine(b.cx, ty, b.cx + cw, ty + cw * 0.6f, stroke);
+                stroke.setStrokeWidth(sw);
+            }
+            text.setTextSize(size);
+            return;
+        }
         boolean small = b.glyph.length() > 2;
         text.setTextSize(small ? size * 0.62f * Math.max(0.8f, Math.min(1.4f, b.s)) : b.r * 0.95f);
-        text.setColor(Color.argb(Math.min(0xFF, alpha + 0x60), Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
+        text.setColor(glyphColor);
         c.drawText(b.glyph, b.cx, b.cy + text.getTextSize() * 0.35f, text);
         if (!b.label.isEmpty()) {
             text.setTextSize(size * 0.55f * Math.max(0.8f, Math.min(1.3f, b.s)));
@@ -368,6 +424,14 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         c.drawCircle(s.cx, s.cy, s.radius, fill);
         stroke.setColor(Color.argb(rel(0x90), 255, 255, 255));
         c.drawCircle(s.cx, s.cy, s.radius, stroke);
+        if (s == left && autoSprint && !editing) {
+            // The sprint ring: the rim lights up while the push holds R1.
+            float sw = stroke.getStrokeWidth();
+            stroke.setStrokeWidth(sw * (autoR1 ? 3f : 1.5f));
+            stroke.setColor(autoR1 ? Color.argb(0xE0, 255, 210, 60) : Color.argb(rel(0x40), 255, 210, 60));
+            c.drawCircle(s.cx, s.cy, s.radius * SPRINT_ON, stroke);
+            stroke.setStrokeWidth(sw);
+        }
         fill.setColor(Color.argb(s.pointer >= 0 ? 0xC0 : rel(0x70), 255, 255, 255));
         c.drawCircle(s.kx, s.ky, s.radius * 0.42f, fill);
         if (!label.isEmpty()) {
@@ -406,6 +470,11 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         c.drawText(sel == null ? "Nada escolhido: Tamanho muda todos. Toque num controle para escolher."
                                : "Tamanho muda só o escolhido. Toque fora para escolher todos.",
                 w2, top + 3.4f * u, text);
+        float bottom = edBtns[edBtns.length - 1].cy + edBtns[0].hh + 4.5f * u;
+        c.drawText("Corrida automática: empurre o direcional até o aro amarelo para correr (R1).",
+                w2, bottom, text);
+        c.drawText("Gestos: deslize para cima no ✕ = tabela, no △ = enfiada pelo alto, no □ = cavadinha (L1 +).",
+                w2, bottom + 3.4f * u, text);
         for (int i = 0; i < edBtns.length; i++) {
             Btn b = edBtns[i];
             fill.setColor(Color.argb(0xC8, 20, 20, 24));
@@ -426,6 +495,8 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
             case E_SIZE_UP: return "Tamanho +";
             case E_OPA_DN:  return "Opacidade −";
             case E_OPA_UP:  return "Opacidade + (" + Math.round(opacity * 100f / 0xC0) + "%)";
+            case E_SPRINT:  return "Corrida automática: " + (autoSprint ? "sim" : "não");
+            case E_GESTURE: return "Gestos de toque: " + (gestures ? "sim" : "não");
             case E_RESET:   return "Voltar ao padrão";
             default:        return "Pronto";
         }
@@ -496,12 +567,29 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
             padMove(x, y);
             return;
         }
-        for (Btn b : btns)
-            if (!isPadArrow(b) && b.hit(x, y, 1.15f)) {
-                press(b.bit, pid);
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                return;
+        // Of the buttons under the thumb, the one whose centre is nearest (in
+        // radii), not the first in the list: the edges of neighbours touch.
+        Btn hitB = null; float hd = 0;
+        for (Btn b : btns) {
+            if (isPadArrow(b) || !b.hit(x, y, 1.15f)) continue;
+            float dx = x - b.cx, dy = y - b.cy;
+            float rr = b.pill ? Math.max(b.hw, b.hh) : b.r;
+            float d = (dx * dx + dy * dy) / (rr * rr);
+            if (hitB == null || d < hd) { hitB = b; hd = d; }
+        }
+        if (hitB == null) hitB = nearestFace(x, y);
+        if (hitB != null) {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            if (gestures && hitB.swipeUp && gPid < 0 && !isDown(hitB.bit)) {
+                // Wait a moment to see whether this is a swipe up (the L1 version).
+                gPid = pid; gBit = hitB.bit; gX = x; gY = y;
+                ui.removeCallbacks(gestureTimeout);
+                ui.postDelayed(gestureTimeout, GESTURE_MS);
+            } else {
+                press(hitB.bit, pid);
             }
+            return;
+        }
         if (left.pointer < 0 && left.zone.contains(x, y)) {
             left.pointer = pid; left.cx = left.kx = x; left.cy = left.ky = y; left.ax = left.ay = 0;
         } else if (dribble.pointer < 0 && dribble.zone.contains(x, y)) {
@@ -512,20 +600,68 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
 
     private void moved(int pid, float x, float y) {
         if (editing) { editMove(pid, x, y); return; }
-        if (pid == left.pointer) { left.move(x, y); return; }
+        if (pid == left.pointer) { left.move(x, y); updateAutoSprint(); return; }
+        if (pid == gPid) {
+            float dx = x - gX, dy = y - gY, t = 3.5f * u;
+            if (-dy > t && -dy > Math.abs(dx)) commitGesture(true);
+            else if (dx * dx + dy * dy > t * t) commitGesture(false);
+            return;
+        }
         if (pid == dribble.pointer) { dribble.move(x, y); return; }
         if (pid == padPointer) { padMove(x, y); return; }
         // A finger held on the face buttons slides to the next one.
         int held = -1;
-        for (int bit = 0; bit < 32; bit++) if (owner[bit] == pid) held = bit;
+        for (int bit = 0; bit < 32; bit++)
+            if (owner[bit] == pid && !(bit == L1 && comboL1Pid == pid)) held = bit;
         if (held < 0 || held == R1 || held == R2 || held == L1 || held == L2) return;
         for (Btn b : btns)
-            if (b.bit != held && b.bit != R1 && b.bit != R2 && !isPadArrow(b)
-                    && b.hit(x, y, 1.0f)) {
+            if (b.bit != held && b.bit != R1 && b.bit != R2 && b.bit != L1 && b.bit != L2
+                    && !isPadArrow(b) && b.hit(x, y, 1.0f)) {
                 release(held);
+                if (comboL1Pid == pid) { comboL1Pid = -1; release(L1); }
                 press(b.bit, pid);
                 return;
             }
+    }
+
+    /** The face button nearest a touch that missed every control, when it
+     * landed close to the cluster: a thumb aiming at ✕ in a hurry lands a bit
+     * off, and a dead touch in a match is a lost ball. */
+    private Btn nearestFace(float x, float y) {
+        Btn best = null; float bd = 0;
+        for (Btn b : btns) {
+            if (b.bit != A && b.bit != B && b.bit != X && b.bit != Y) continue;
+            float dx = x - b.cx, dy = y - b.cy, d = dx * dx + dy * dy, lim = b.r * 1.6f;
+            if (d <= lim * lim && (best == null || d < bd)) { best = b; bd = d; }
+        }
+        return best;
+    }
+
+    /** The pending face press goes out: with L1 for a swipe up, plain otherwise. */
+    private void commitGesture(boolean withL1) {
+        if (gPid < 0) return;
+        ui.removeCallbacks(gestureTimeout);
+        int pid = gPid, bit = gBit;
+        gPid = -1; gBit = -1;
+        if (withL1 && !isDown(L1)) {
+            press(L1, pid);
+            comboL1Pid = pid;
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
+        press(bit, pid);
+    }
+
+    private void updateAutoSprint() {
+        boolean on = false;
+        if (autoSprint && left.pointer >= 0) {
+            float dx = left.kx - left.cx, dy = left.ky - left.cy;
+            float m = (float) Math.sqrt(dx * dx + dy * dy) / left.radius;
+            on = autoR1 ? m >= SPRINT_OFF : m >= SPRINT_ON;
+        }
+        if (on != autoR1) {
+            autoR1 = on;
+            if (on) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
     }
 
     private void up(int pid) {
@@ -544,9 +680,11 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
             return;
         }
         if (editing) { editUp(pid); return; }
-        if (pid == left.pointer) left.reset();
+        if (pid == gPid) commitGesture(false);          // a tap: the plain press, held MIN_HOLD_MS
+        if (pid == left.pointer) { left.reset(); updateAutoSprint(); }
         if (pid == dribble.pointer) dribble.reset();
         if (pid == padPointer) { padPointer = -1; padSet(0); }
+        if (pid == comboL1Pid) comboL1Pid = -1;
         for (int bit = 0; bit < 32; bit++) if (owner[bit] == pid) release(bit);
     }
 
@@ -578,11 +716,46 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         pressed = (pressed & ~PAD_MASK) | bits;
     }
 
-    private void press(int bit, int pid) { owner[bit] = pid; pressed |= 1 << bit; }
-    private void release(int bit) { owner[bit] = -1; pressed &= ~(1 << bit); }
+    private void press(int bit, int pid) {
+        owner[bit] = pid; pressed |= 1 << bit;
+        pressedAt[bit] = android.os.SystemClock.uptimeMillis();
+        ui.removeCallbacks(lateRelease[bit]);
+    }
+
+    /** A press shorter than MIN_HOLD_MS ends late, so the game sees at least
+     * two of its frames of it. */
+    private void release(int bit) {
+        owner[bit] = -1;
+        long held = android.os.SystemClock.uptimeMillis() - pressedAt[bit];
+        if ((pressed & (1 << bit)) != 0 && held < MIN_HOLD_MS && !isPadBit(bit)) {
+            ui.removeCallbacks(lateRelease[bit]);
+            ui.postDelayed(lateRelease[bit], MIN_HOLD_MS - held);
+            return;
+        }
+        pressed &= ~(1 << bit);
+    }
+
+    private static boolean isPadBit(int bit) { return ((1 << bit) & PAD_MASK) != 0; }
+
+    private final Runnable[] lateRelease = new Runnable[32];
+    {
+        for (int i = 0; i < 32; i++) {
+            final int bit = i;
+            lateRelease[i] = new Runnable() {
+                @Override public void run() {
+                    if (owner[bit] >= 0) return;          // pressed again meanwhile
+                    pressed &= ~(1 << bit);
+                    send(); invalidate();
+                }
+            };
+        }
+    }
 
     private void releaseAll() {
         java.util.Arrays.fill(owner, -1);
+        for (Runnable r : lateRelease) ui.removeCallbacks(r);
+        ui.removeCallbacks(gestureTimeout);
+        gPid = gBit = -1; comboL1Pid = -1; autoR1 = false;
         pressed = 0;
         padPointer = -1; padBits = 0;
         left.reset();
@@ -593,7 +766,7 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     /** While the editor is open the game gets a neutral pad. */
     private void send() {
         if (!attached) return;
-        int buttons = editing ? 0 : pressed & 0x7FFF;
+        int buttons = editing ? 0 : (pressed | (autoR1 ? 1 << R1 : 0)) & 0x7FFF;
         int l2 = !editing && isDown(L2) ? 32767 : 0, r2 = !editing && isDown(R2) ? 32767 : 0;
         int lx = editing ? 0 : left.ax, ly = editing ? 0 : left.ay;
         int rx = editing ? 0 : dribble.ax, ry = editing ? 0 : dribble.ay;
@@ -701,6 +874,8 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
             }
             case E_OPA_DN: opacity = Math.max(0x18, opacity - 0x12); prefs.edit().putInt("opacity", opacity).apply(); break;
             case E_OPA_UP: opacity = Math.min(0xC0, opacity + 0x12); prefs.edit().putInt("opacity", opacity).apply(); break;
+            case E_SPRINT: autoSprint = !autoSprint; prefs.edit().putBoolean("autoSprint", autoSprint).apply(); break;
+            case E_GESTURE: gestures = !gestures; prefs.edit().putBoolean("gestures", gestures).apply(); break;
             case E_RESET: {
                 SharedPreferences.Editor ed = prefs.edit();
                 for (String k : prefs.getAll().keySet()) if (k.startsWith("L_")) ed.remove(k);

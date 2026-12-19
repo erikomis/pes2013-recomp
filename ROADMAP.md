@@ -6,7 +6,7 @@ Status of the native PES 2013 (`BLUS31029`, update 01.04) port to macOS/arm64
 and what comes next. `[x]` = done and verified; `[ ]` = to do. The day-to-day
 work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Status at a glance (2026-12-18, launcher 0.1.13)
+## Status at a glance (2026-12-19, launcher 0.1.14)
 
 - **Runs:** boot, logos, title, first-run setup, menus in Portuguese, team
   select, line-ups, anthem and full friendly matches with Data Pack 6 and an
@@ -36,6 +36,11 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
   gave a finished thread's stack back: after 3045 of them the 240 MB stack
   region was used up and new threads failed silently. Stacks are now reused
   (20 minutes of fast scrolling, 8147 threads: the model still loads).
+- **0.1.14 (Android):** the Vulkan backend copies only the vertex-program
+  constant rows each program reads (frames that missed the 30 fps cadence on the
+  tablet: 18-23% -> 10-12%), and the on-screen controls are laid out like a
+  mobile football game (auto sprint, attack/defence labels, swipe up for the L1
+  version of a pass or shot). The release now has an Android source zip.
 - **Not yet tested on the new toolkit:** a whole long match, the Master League,
   a physical controller.
 - **Next:** the replay-start audio spike; a career mode test on the new toolkit.
@@ -48,7 +53,7 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
   to 1-1.6, some frames still over 40 ms; short holes in the game's own sound
   mix at heavy moments; 720p with SMAA and 8x
   anisotropic filtering; texture packs; the Adreno shader-compiler crash is
-  fixed and being confirmed; on-screen controls being tested. [Android](README.md#android-experimental)
+  fixed and being confirmed; on-screen controls in a football layout, being tested. [Android](README.md#android-experimental)
 - **Not yet:** Linux, online.
 
 ---
@@ -227,7 +232,9 @@ work list, in Portuguese, is [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 - [ ] Android: full speed in matches. Hold `PES_FPS=30` (2-14 frames over 40 ms per 10 s are left, the game's own work), then 60. Being measured: clears inside the next render pass; later, frames in flight instead of one wait per frame.
 - [x] Android: the audio threads' priority boost works on Linux/Android (nice -16, confirmed on the device); the device never runs dry.
 - [ ] Android: clean sound. Short holes are left in the game's own mix at heavy moments: CRI's sound renderer (SPU) takes about 4 ms of every 5.3 ms block on the tablet. It now wakes when the block is requested instead of on a 1 ms poll (being measured); next, make its work cheaper.
-- [ ] Android: on-screen controls (8-way d-pad, dribble pad, hidden while a physical controller is connected) confirmed by playing; a ready APK; other devices and GPUs (Mali, older Adreno).
+- [x] Android: vertex-program constants copied by the row range each program reads, as Metal already did (off-cadence frames 18-23% -> 10-12%, frames over 37 ms in the demo match 268-617 -> 72-118; 2026-12-18).
+- [x] Android: on-screen controls in a football layout: auto sprint at the stick's rim, attack/defence labels inside the buttons, swipe up = L1 version, nearest-button hit test, layout editor (0.1.14).
+- [ ] Android: on-screen controls confirmed by playing whole matches; other devices and GPUs (Mali, older Adreno). No APK in the releases: it holds code compiled from the game; the release has the source.
 - [ ] Linux.
 
 ---

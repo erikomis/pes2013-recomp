@@ -6,7 +6,7 @@ Estado do porte nativo do PES 2013 (`BLUS31029`, atualização 01.04) para
 macOS/arm64 e o que vem depois. `[x]` = feito e verificado; `[ ]` = a fazer. A
 lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.md).
 
-## Resumo (18/12/2026, launcher 0.1.13)
+## Resumo (19/12/2026, launcher 0.1.14)
 
 - **Roda:** boot, logos, título, configuração inicial, menus em português,
   seleção de times, escalações, hino e amistosos completos com o Data Pack 6 e um
@@ -39,6 +39,12 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
   pilhas (240 MB) acabava e as novas threads falhavam em silêncio. Agora as
   pilhas são reaproveitadas (20 minutos de rolagem rápida, 8147 threads: o
   modelo continua carregando).
+- **0.1.14 (Android):** o backend Vulkan copia só as linhas de constantes que
+  cada vertex program lê (quadros fora do ritmo de 30 fps no tablet: 18-23% ->
+  10-12%), e os controles na tela seguem o estilo dos jogos de futebol de celular
+  (corrida automática, ações de ataque/defesa escritas, deslizar para cima para a
+  versão com L1 do passe ou chute). A release agora traz um zip com o código para
+  Android.
 - **Ainda não testado no toolkit novo:** uma partida longa inteira, a Master
   League, controle físico.
 - **Próximo:** o pico de áudio no início do replay; um teste de modo carreira no
@@ -52,7 +58,7 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
   7 para 1-1,6, alguns quadros ainda acima de 40 ms; buracos curtos na mixagem de
   som do próprio jogo nos momentos pesados; 720p com SMAA e filtro
   anisotrópico 8x; pacotes de texturas; o crash do compilador de shaders da Adreno
-  foi corrigido e está em confirmação; controles na tela em teste. [Android](README.pt-BR.md#android-experimental)
+  foi corrigido e está em confirmação; controles na tela no estilo futebol, em teste. [Android](README.pt-BR.md#android-experimental)
 - **Ainda não:** Linux, online.
 
 ---
@@ -231,7 +237,9 @@ lista de trabalho do dia a dia está em [docs/O_QUE_FALTA.md](docs/O_QUE_FALTA.m
 - [ ] Android: velocidade cheia nas partidas. Sustentar `PES_FPS=30` (sobram 2-14 quadros acima de 40 ms a cada 10 s, trabalho do próprio jogo), depois 60. Em medição: clears dentro da passada seguinte; depois, quadros em paralelo em vez de uma espera por quadro.
 - [x] Android: a prioridade das threads de som funciona no Linux/Android (nice -16, confirmado no aparelho); a saída do aparelho nunca fica sem áudio.
 - [ ] Android: som limpo. Sobram buracos curtos na mixagem do próprio jogo nos momentos pesados: o renderizador de som da CRI (SPU) gasta uns 4 ms de cada bloco de 5,3 ms no tablet. Agora ele acorda quando o bloco é pedido, em vez de checar a cada 1 ms (em medição); depois, deixar o trabalho dele mais leve.
-- [ ] Android: controles na tela (direcional de 8 direções, painel de dribles, escondidos com controle físico conectado) confirmados jogando; um APK pronto; outros aparelhos e GPUs (Mali, Adreno mais antigas).
+- [x] Android: constantes dos vertex programs copiadas pela faixa de linhas que cada programa lê, como o Metal já fazia (quadros fora do ritmo 18-23% -> 10-12%, quadros acima de 37 ms na partida de demonstração 268-617 -> 72-118; 18/12/2026).
+- [x] Android: controles na tela no estilo futebol: corrida automática na borda do analógico, ações de ataque/defesa dentro dos botões, deslizar para cima = versão com L1, toque vai para o botão mais próximo, editor de layout (0.1.14).
+- [ ] Android: controles na tela confirmados em partidas inteiras; outros aparelhos e GPUs (Mali, Adreno mais antigas). Sem APK nas releases: ele contém código compilado do jogo; a release traz o código.
 - [ ] Linux.
 
 ---

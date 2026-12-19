@@ -73,7 +73,7 @@ updated when the project status, supported game version or target platforms chan
 | Master League, Become a Legend, saving a career | ✅ create, save, load and play matches to the end (macOS, headless, 2026-11-15); 🧪 a whole season not yet |
 | Online, trophies | ❓ offline only, not tested |
 | Windows x64 (Vulkan) | 🧪 menus, training and matches at 60 fps, internal resolution up to 4K, SMAA and CAS sharpening (2026-11-27). Texture packs and HD faces (2026-11-28); no launcher yet. [Windows build and run guide](docs/WINDOWS.md) |
-| Android arm64 (Vulkan) | 🧪 boots, reaches the menus and plays matches, on one device only: Lenovo Idea Tab Pro Gen 2 (2026-12-12). Close to full speed in matches (GPU waits per frame cut from about 7 to 1-1.6; some frames still slow), sound with short holes at heavy moments; work under way. 720p with SMAA and 8x anisotropic filtering, texture packs, on-screen controls. A crash in Adreno's shader compiler is fixed and being confirmed. No ready APK. [Android](#android-experimental) |
+| Android arm64 (Vulkan) | 🧪 boots, reaches the menus and plays matches, on one device only: Lenovo Idea Tab Pro Gen 2 (2026-12-12). Close to full speed in matches (GPU waits per frame cut from about 7 to 1-1.6; some frames still slow), sound with short holes at heavy moments; work under way. 720p with SMAA and 8x anisotropic filtering, texture packs, on-screen controls laid out like a mobile football game. A crash in Adreno's shader compiler is fixed and being confirmed. No ready APK: the release has the source to build one. [Android](#android-experimental) |
 | Linux | ⏳ not planned yet |
 
 Details and next steps in [ROADMAP.md](ROADMAP.md).
@@ -128,6 +128,12 @@ Android 16). Other phones and tablets are untested, and so are other GPUs
     mobile GPU needs.
   - New, being measured: clears go inside the next render pass instead of
     being separate commands, so the GPU clears its tiles on chip.
+- **Vertex-program constants (0.1.14):** only the rows each vertex program
+  reads are copied to the GPU, instead of the whole 8 KB block three times per
+  draw. On the tablet (4 alternated runs of the attract mode, 2026-12-18):
+  frames that missed the 30 fps cadence fell from 18-23% to 10-12%, and frames
+  over 37 ms in the demo match from 268-617 to 72-118. `PS3RECOMP_VK_VPC_FULL=1`
+  in `env.txt` turns it off.
 - **Sound:** the device itself never runs dry; what is left are short holes in
   the game's own mix at heavy moments.
   - The game's audio threads (its mixer, the CRI sound threads and the CRI
@@ -144,16 +150,29 @@ Android 16). Other phones and tablets are untested, and so are other GPUs
 - **Fixed, being confirmed:** Adreno's shader compiler crashed on some effects
   (seen during replays). The SPIR-V now goes through SPIRV-Tools' legalization
   and optimisation first, which removes the register arrays that crashed it.
-- **On-screen controls (being tested):** a floating stick (full speed at 70% of
-  its throw; past the rim it follows the thumb), the four face buttons (Pass,
-  Long pass, Shoot, Through ball), R1 Sprint, R2 Dribble, L1/L2, a round 8-way
-  d-pad with diagonals, START/SELECT and a "Dribbles" pad that works as the
-  right stick for skill moves (a quick swipe is a flick). The eye at the top
-  hides them. They show only while no physical controller is connected: a
-  controller paired mid-game hides them and takes player 1's port.
-- **No ready APK in the releases.** It is built from source with the scripts in
-  `tools/android/` (`build.sh`, `package_apk.sh`, `push_data.sh`), which need
-  the Android NDK r27. As on macOS and Windows, you supply your own game files.
+- **On-screen controls (being tested), laid out like a mobile football game
+  (0.1.14):**
+  - a floating movement stick: full speed at 70% of its throw; pushed to the
+    rim it sprints by itself (R1 held), so the right thumb stays free for pass
+    and shot;
+  - the four face buttons in a diamond, each labelled inside with its attack
+    and defence action (✕ Pass / Pressure, ○ Cross / Slide tackle, ...);
+  - a swipe up from ✕, △ or □ is the same button with L1: one-two, lofted
+    through ball, chip shot;
+  - L1 (change player) above R2 on the right, R1, R2, L2, a round 8-way d-pad,
+    START/SELECT and a "Dribbles" pad that works as the right stick (a quick
+    swipe is a flick);
+  - a touch that lands just off a button presses the nearest one, and a very
+    quick tap is held long enough for the game to see it.
+  
+  The eye at the top hides them; holding it opens a layout editor (move, resize,
+  opacity, auto sprint and swipes on or off). They show only while no physical
+  controller is connected.
+- **No ready APK in the releases:** an APK holds code compiled from the game, so
+  it cannot be distributed. Since 0.1.14 the release has an Android source zip.
+  The APK is built from it with the scripts in `tools/android/` (`build.sh`,
+  `package_apk.sh`, `push_data.sh`), which need the Android NDK r27. As on macOS
+  and Windows, you supply your own game files.
 
 - The decryption keys live outside the repository, in
   `~/Library/Application Support/pes13-recomp/keys/`. `tools/env.sh` says what

@@ -73,7 +73,7 @@ atualizado quando mudar o estado do projeto, a versão do jogo suportada ou as p
 | Master League, Rumo ao Estrelato, salvar uma carreira | ✅ criar, salvar, carregar e jogar partidas até o fim (macOS, sem janela, 15/11/2026); 🧪 uma temporada inteira ainda não |
 | Online, troféus | ❓ só offline, não testado |
 | Windows x64 (Vulkan) | 🧪 menus, treino e partidas a 60 fps, resolução interna até 4K, SMAA e nitidez CAS (27/11/2026). Pacotes de texturas e rostos em HD (28/11/2026); ainda sem o launcher. [Guia para compilar e rodar no Windows](docs/WINDOWS.pt-BR.md) |
-| Android arm64 (Vulkan) | 🧪 abre, chega aos menus e joga partidas, num único aparelho: Lenovo Idea Tab Pro Gen 2 (12/12/2026). Perto da velocidade cheia nas partidas (esperas pela GPU por quadro caíram de umas 7 para 1-1,6; alguns quadros ainda lentos), som com buracos curtos nos momentos pesados; trabalho em andamento. 720p com SMAA e filtro anisotrópico 8x, pacotes de texturas, controles na tela. Um crash no compilador de shaders da Adreno foi corrigido e está sendo confirmado. Sem APK pronto. [Android](#android-experimental) |
+| Android arm64 (Vulkan) | 🧪 abre, chega aos menus e joga partidas, num único aparelho: Lenovo Idea Tab Pro Gen 2 (12/12/2026). Perto da velocidade cheia nas partidas (esperas pela GPU por quadro caíram de umas 7 para 1-1,6; alguns quadros ainda lentos), som com buracos curtos nos momentos pesados; trabalho em andamento. 720p com SMAA e filtro anisotrópico 8x, pacotes de texturas, controles na tela no estilo dos jogos de futebol de celular. Um crash no compilador de shaders da Adreno foi corrigido e está sendo confirmado. Sem APK pronto: a release traz o código para compilar um. [Android](#android-experimental) |
 | Linux | ⏳ ainda sem plano |
 
 Detalhes e próximos passos em [ROADMAP.pt-BR.md](ROADMAP.pt-BR.md). A lista de
@@ -130,6 +130,12 @@ Android 16). Outros celulares e tablets não foram testados, nem outras GPUs
     de celular (por blocos) precisa.
   - Novo, em medição: os clears vão para dentro da passada seguinte em vez de
     serem comandos separados, e a GPU limpa os blocos na própria memória.
+- **Constantes dos vertex programs (0.1.14):** só as linhas que cada vertex
+  program lê vão para a GPU, em vez do bloco inteiro de 8 KB três vezes por
+  desenho. No tablet (4 execuções alternadas do modo demonstração, 18/12/2026):
+  os quadros fora do ritmo de 30 fps caíram de 18-23% para 10-12%, e os quadros
+  acima de 37 ms na partida de demonstração de 268-617 para 72-118.
+  `PS3RECOMP_VK_VPC_FULL=1` no `env.txt` desliga.
 - **Som:** a saída do aparelho nunca fica sem áudio; o que sobra são buracos
   curtos na mixagem do próprio jogo nos momentos pesados.
   - As threads de som do jogo (o mixer, as threads de som da CRI e o
@@ -148,18 +154,30 @@ Android 16). Outros celulares e tablets não foram testados, nem outras GPUs
   alguns efeitos (visto nos replays). O SPIR-V agora passa antes pela
   legalização e otimização do SPIRV-Tools, que remove os vetores de
   registradores que causavam o crash.
-- **Controles na tela (em teste):** analógico flutuante (velocidade máxima com
-  70% do curso; passando da borda ele acompanha o dedo), os quatro botões
-  (Passe, Lançar, Chutar, Enfiada), R1 Correr, R2 Drible, L1/L2, direcional
-  redondo de 8 direções com diagonais, START/SELECT e um painel "Dribles" que
-  funciona como o analógico direito para os dribles (um deslize rápido é um
-  toque no analógico). O olho no topo esconde os controles. Eles só aparecem
-  sem controle físico conectado: um controle pareado com o jogo aberto esconde
-  a tela e assume a vaga do jogador 1.
-- **Não há APK pronto nas releases.** Ela é compilada a partir do código com os
-  scripts de `tools/android/` (`build.sh`, `package_apk.sh`, `push_data.sh`),
-  que precisam do Android NDK r27. Como no macOS e no Windows, você usa os
-  arquivos da sua própria cópia do jogo.
+- **Controles na tela (em teste), no estilo dos jogos de futebol de celular
+  (0.1.14):**
+  - analógico de movimento flutuante: velocidade máxima com 70% do curso;
+    empurrado até a borda ele corre sozinho (segura o R1), e o polegar direito
+    fica livre para passe e chute;
+  - os quatro botões em losango, cada um com a ação de ataque e de defesa
+    escrita dentro (✕ Passe / Pressão, ○ Cruzar / Carrinho, ...);
+  - deslizar para cima a partir do ✕, △ ou □ é o mesmo botão com L1: tabela,
+    enfiada por cima, cavadinha;
+  - L1 (trocar jogador) acima do R2 à direita, R1, R2, L2, direcional redondo
+    de 8 direções, START/SELECT e um painel "Dribles" que funciona como o
+    analógico direito (um deslize rápido é um toque);
+  - um toque que cai um pouco fora de um botão aperta o mais próximo, e um toque
+    muito rápido é segurado o bastante para o jogo ver.
+  
+  O olho no topo esconde os controles; segurar o olho abre o editor de layout
+  (mover, tamanho, opacidade, corrida automática e deslizes ligados ou não).
+  Eles só aparecem sem controle físico conectado.
+- **Não há APK pronto nas releases:** um APK contém código compilado do jogo, e
+  por isso não pode ser distribuído. Desde a 0.1.14 a release traz um zip com o
+  código para Android. O APK é compilado a partir dele com os scripts de
+  `tools/android/` (`build.sh`, `package_apk.sh`, `push_data.sh`), que precisam
+  do Android NDK r27. Como no macOS e no Windows, você usa os arquivos da sua
+  própria cópia do jogo.
 
 - As chaves de decifração ficam fora do repositório, em
   `~/Library/Application Support/pes13-recomp/keys/`. O `tools/env.sh` diz o que vai lá.
